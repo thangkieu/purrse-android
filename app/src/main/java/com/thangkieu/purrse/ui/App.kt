@@ -107,9 +107,11 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
 
     BackHandler(enabled = stack.size > 1) { nav.back() }
 
+    val enter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val exit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     AnimatedContent(
         targetState = stack.last(),
-        transitionSpec = { fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) togetherWith fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) },
+        transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) },
         label = "screen",
     ) { screen ->
         when (screen) {
