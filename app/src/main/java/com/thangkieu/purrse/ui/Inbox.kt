@@ -1,0 +1,277 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+
+package com.thangkieu.purrse.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.thangkieu.purrse.alerts.AlertListener
+import com.thangkieu.purrse.core.AlertReader
+import com.thangkieu.purrse.core.Direction
+import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.PendingAlert
+import com.thangkieu.purrse.core.Reading
+import com.thangkieu.purrse.core.Store
+import com.thangkieu.purrse.data.Repo
+
+fun directionText(d: Direction) = when (d) {
+    Direction.SPENT -> "spent"
+    Direction.RECEIVED -> "money in"
+    Direction.MOVED_OUT -> "moved out"
+}
+
+@Composable
+fun InboxScreen(repo: Repo, s: Store, nav: Nav) {
+    var pasting by remember { mutableStateOf(false) }
+    Scaffold(topBar = { BackBar("Alerts to check", nav) { TextButton(onClick = { pasting = true }) { Text("Paste") } } }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (s.inbox.isEmpty()) item {
+                SectionCard {
+                    Text("All caught up.")
+                    Muted("New alerts Purrse isn't sure about land here. Teach a wording once and Purrse reads the next ones by itself.")
+                }
+            }
+            items(s.inbox.sortedByDescending { it.time }, key = { it.id }) { a -> InboxCard(repo, s, a, nav) }
+        }
+    }
+    if (pasting) PasteDialog { pasting = false }
+}
+
+@Composable
+private fun InboxCard(repo: Repo, s: Store, a: PendingAlert, nav: Nav) {
+    val g = a.guess
+    SectionCard {
+        Muted("${a.appLabel} · ${whenText(a.time)}")
+        Gap(6.dp)
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Text(a.text, Modifier.padding(12.dp).fillMaxWidth(), style = MaterialTheme.typography.bodyMedium)
+        }
+        Gap(8.dp)
+        if (a.newApp) {
+            Text("Is ${a.appLabel} one of your banks?", style = MaterialTheme.typography.bodyLarge)
+            Muted("Purrse only reads apps you pick. You can change this in Settings > Reading alerts.")
+            Gap(8.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    repo.launchUpdate { st ->
+                        val st2 = st.copy(
+                            settings = st.settings.copy(alertApps = (st.settings.alertApps + a.app).distinct()),
+                            inbox = st.inbox.filter { it.id != a.id },
+                        )
+                        AlertListener.ingest(st2, repo, a.app, a.appLabel, a.text, a.time, a.guess)
+                    }
+                }, shapes = ButtonDefaults.shapes()) { Text("Yes, read it") }
+                OutlinedButton(onClick = {
+                    repo.launchUpdate { st ->
+                        st.copy(
+                            settings = st.settings.copy(ignoredApps = (st.settings.ignoredApps + a.app).distinct()),
+                            inbox = st.inbox.filter { it.app != a.app },
+                        )
+                    }
+                }, shapes = ButtonDefaults.shapes()) { Text("No, ignore it") }
+            }
+            return@SectionCard
+        }
+        if (g != null) {
+            val acc = repo.ledger.accountFor(s, g.last4, null)
+            Text(
+                "Purrse's guess: ${Money.format(g.amount)} ${directionText(g.direction)}" +
+                    (if (g.merchant.isNotEmpty()) " at ${g.merchant}" else "") +
+                    (g.last4?.let { " · ··$it" } ?: "") + (acc?.let { " (${accountName(s, it)})" } ?: ""),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Muted("It's only a guess. Teach the wording to have Purrse read the next ones for sure.")
+        } else Muted("Purrse couldn't find an amount. Teach it, or remove it if it isn't a transaction.")
+        Gap(8.dp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { nav.push(Screen.Teach(a.id)) }, shapes = ButtonDefaults.shapes()) { Text("Teach this wording") }
+            if (g != null && repo.ledger.accountFor(s, g.last4, null) != null) FilledTonalButton(onClick = {
+                repo.launchUpdate { st ->
+                    val r = Reading(g.amount, g.direction, g.merchant, g.last4, null)
+                    repo.ledger.ingest(st.copy(inbox = st.inbox.filter { it.id != a.id }), r, a.time, "From a ${a.appLabel} alert, as guessed", AlertReader.normalize(a.text), Repo::newId).store
+                }
+            }, shapes = ButtonDefaults.shapes()) { Text("Add as guessed") }
+            TextButton(onClick = { repo.launchUpdate { st -> st.copy(inbox = st.inbox.filter { it.id != a.id }) } }) { Text("Not a transaction") }
+        }
+    }
+}
+
+@Composable
+fun PasteDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Paste an alert") },
+        text = {
+            Column {
+                Muted("Copy a bank alert from an SMS, email or notification and paste it here. Purrse reads it the same way.")
+                Gap(8.dp)
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4)
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) AlertListener.paste(context, text); onClose() }) { Text("Read it") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+private enum class Role(val label: String) { AMOUNT("Amount"), SHOP("Shop or name"), CARD("Card digits") }
+
+/**
+ * Teach a wording: tap the words that are the amount, then the shop, then the card digits. Purrse turns the rest
+ * into a pattern, checks that it reads the example back, and reads the next alerts with the same wording by itself.
+ */
+@Composable
+fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String) {
+    val a = s.inbox.firstOrNull { it.id == alertId }
+    if (a == null) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }; return }
+    val tokens = remember(a.text) { AlertReader.tokens(AlertReader.normalize(a.text)) }
+    var role by remember { mutableStateOf(Role.AMOUNT) }
+    var spans by remember { mutableStateOf(mapOf<Role, IntRange>()) }
+    var direction by remember { mutableStateOf(a.guess?.direction ?: Direction.SPENT) }
+    var account by remember { mutableStateOf<String?>(null) }
+    var linkTo by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun tap(i: Int) {
+        val cur = spans[role]
+        val next = when {
+            cur == null -> i..i
+            i in cur -> i..i
+            else -> minOf(cur.first, i)..maxOf(cur.last, i)
+        }
+        // A word can only belong to one part.
+        val clash = spans.filterKeys { it != role }.values.any { r -> next.first <= r.last && r.first <= next.last }
+        if (clash) { error = "That word is already part of another gap."; return }
+        error = null
+        spans = spans + (role to next)
+        if (role == Role.AMOUNT && cur == null) role = Role.SHOP
+    }
+
+    val pattern = spans[Role.AMOUNT]?.let { amt ->
+        AlertReader.teach(Repo.newId(), a.app, a.text, amt, spans[Role.SHOP], spans[Role.CARD], direction, account, System.currentTimeMillis())
+    }
+    val reading = pattern?.let { AlertReader.read(a.text, a.app, listOf(it)) }
+    val accId = reading?.let { repo.ledger.accountFor(s, it.last4, account) }
+    val unknownCard = reading?.last4?.takeIf { l4 -> s.accounts.none { l4 in it.last4 } }
+
+    Scaffold(topBar = { BackBar("Teach this wording", nav) }) { pad ->
+        Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Muted("${a.appLabel} · ${whenText(a.time)}")
+            Gap(8.dp)
+            Text("Tap the words that are the…", style = MaterialTheme.typography.titleMedium)
+            Gap(8.dp)
+            Segmented(Role.entries.map { it to it.label }, role, { role = it })
+            Gap()
+            SectionCard {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tokens.forEachIndexed { i, w ->
+                        val r = spans.entries.firstOrNull { i in it.value }?.key
+                        val color = when (r) {
+                            Role.AMOUNT -> MaterialTheme.colorScheme.primary
+                            Role.SHOP -> MaterialTheme.colorScheme.tertiary
+                            Role.CARD -> MaterialTheme.colorScheme.secondary
+                            null -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                        Surface(
+                            onClick = { tap(i) }, shape = RoundedCornerShape(10.dp), color = color,
+                            contentColor = if (r == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface,
+                        ) { Text(w, Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) }
+                    }
+                }
+            }
+            error?.let { Gap(6.dp); Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Role.entries.filter { it in spans }.forEach { r -> TextButton(onClick = { spans = spans - r }) { Text("Clear ${r.label.lowercase()}") } }
+            }
+            Label("This alert is money…")
+            Segmented(listOf(Direction.SPENT to "Spent", Direction.RECEIVED to "Coming in", Direction.MOVED_OUT to "Moved out"), direction, { direction = it })
+            if (spans[Role.CARD] == null) {
+                Label("Which account is it for?")
+                Muted("This wording has no card digits, so Purrse uses this account for it.")
+                Gap(4.dp)
+                PickChips(s.accounts.map { it.id to it.name }, account, { account = it })
+            }
+            if (unknownCard != null) {
+                Label("Card ··$unknownCard isn't linked yet. Link it to")
+                PickChips(s.accounts.map { it.id to it.name }, linkTo, { linkTo = it })
+            }
+            Gap()
+            SectionCard {
+                when {
+                    spans[Role.AMOUNT] == null -> Muted("Start with the amount.")
+                    reading == null -> Text("Those words don't make a pattern that reads this alert back. Try picking just the number, or fewer words.", color = MaterialTheme.colorScheme.error)
+                    else -> {
+                        Text("Reads as", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "${Money.format(reading.amount)} ${directionText(reading.direction)}" + (if (reading.merchant.isNotEmpty()) " at ${reading.merchant}" else "") +
+                                (reading.last4?.let { " · ··$it" } ?: ""),
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        )
+                        Muted("Account: " + ((linkTo ?: accId)?.let { accountName(s, it) } ?: "not known yet"))
+                    }
+                }
+            }
+            Gap()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { spans = emptyMap(); role = Role.AMOUNT }, shapes = ButtonDefaults.shapes()) { Text("Start over") }
+                Button(
+                    onClick = {
+                        val p = pattern ?: return@Button
+                        repo.launchUpdate { st0 ->
+                            var st = st0
+                            if (unknownCard != null && linkTo != null) {
+                                st = st.copy(accounts = st.accounts.map { if (it.id == linkTo) it.copy(last4 = (it.last4 + unknownCard).distinct()) else it })
+                            }
+                            st = st.copy(patterns = st.patterns + p)
+                            // Read every waiting alert again with the new wording, this one included.
+                            val waiting = st.inbox
+                            st = st.copy(inbox = emptyList())
+                            waiting.forEach { w ->
+                                st = if (w.newApp) st.copy(inbox = st.inbox + w)
+                                else AlertListener.ingest(st, repo, w.app, w.appLabel, w.text, w.time, w.guess)
+                            }
+                            st
+                        }
+                        nav.back()
+                    },
+                    enabled = reading != null && (spans[Role.CARD] != null || account != null),
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Save pattern") }
+            }
+        }
+    }
+}

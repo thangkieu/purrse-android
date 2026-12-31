@@ -1,0 +1,125 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Which Material 3
+        run: ./gradlew -q :app:printMaterial3
+      - name: Test and build
+        run: ./gradlew --stacktrace testDebugUnitTest assembleRelease
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PURRSE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PURRSE_KEYSTORE_PASSWORD }}
+        run: |
+          export PURRSE_KEYSTORE_FILE="$RUNNER_TEMP/purrse.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export PURRSE_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$PURRSE_KEYSTORE_FILE"
+          else
+            # Without the secrets each build has a new key, and a phone won't update one build with the next.
+            echo "::warning::The signing secrets are missing, so this build has a one-off key. Uninstall the old Purrse before installing it."
+            export PURRSE_KEYSTORE_PASSWORD=practice
+            keytool -genkeypair -keystore "$PURRSE_KEYSTORE_FILE" -storetype PKCS12 -storepass practice \
+              -alias purrse -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Practice"
+          fi
+          mkdir signed
+          scripts/sign-apk.sh app/build/outputs/apk/release/app-release.apk signed/purrse.apk
+          rm "$PURRSE_KEYSTORE_FILE" signed/*.idsig || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purrse-apk
+          path: signed/purrse.apk
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests
+
+  smoke:
+    # Installs the app on an emulator, opens it and taps around to catch crashes.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: purrse-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r purrse.apk
+            adb logcat -c
+            adb shell am start -W -n com.thangkieu.purrse/.MainActivity
+            sleep 6
+            adb exec-out screencap -p > setup.png
+            adb shell monkey -p com.thangkieu.purrse --pct-syskeys 0 --throttle 150 -s 7 -v 800 > monkey.txt 2>&1 || true
+            sleep 3
+            adb shell am start -W -n com.thangkieu.purrse/.MainActivity
+            sleep 3
+            adb exec-out screencap -p > after.png
+            adb logcat -d > logcat.txt
+            tail -5 monkey.txt
+            if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 40 "FATAL EXCEPTION" logcat.txt | head -80; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi
+            if grep -q "ANR in com.thangkieu.purrse" logcat.txt; then echo "Purrse stopped responding"; exit 1; fi
+            echo "No crashes"
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: |
+            logcat.txt
+            monkey.txt
+            setup.png
+            after.png
+
+  release:
+    # The newest build of main on the Releases page, under the rolling "latest" tag, as purrse.apk.
+    needs: smoke
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: purrse-apk
+      - name: Publish latest APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          named="purrse-build-$GITHUB_RUN_NUMBER.apk"
+          cp purrse.apk "$named"
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "$named" purrse.apk --prerelease --title "Purrse (build ${{ github.run_number }})" \
+            --notes "Newest build from main. Download purrse.apk on your phone and open it to install or update." \
+            --target "${{ github.sha }}"

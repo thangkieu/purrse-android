@@ -1,0 +1,212 @@
+package com.thangkieu.purrse.core
+
+import kotlinx.serialization.Serializable
+
+// Everything Purrse keeps. Amounts are in cents (S$12.34 is 1234), times are epoch milliseconds.
+// This file has no Android code, so the tests run on a computer.
+
+@Serializable
+enum class AccountType { BANK, CARD, CASH, INVEST }
+
+@Serializable
+data class Account(
+    val id: String,
+    val name: String,
+    val type: AccountType = AccountType.BANK,
+    /** What the account is for, in the user's words: "Bills", "Daily spending". */
+    val job: String = "",
+    /** Hex colour like "#0F766E". */
+    val color: String = "#0F766E",
+    /** Last four digits of its cards or account number, used to match alerts. */
+    val last4: List<String> = emptyList(),
+    /** For a credit card: the account that pays its bill. */
+    val billFromId: String? = null,
+    /** Monthly spending limit in cents, or null for none. */
+    val monthlyLimit: Long? = null,
+    /** Categories this account is meant for. Empty means any. */
+    val meantFor: List<String> = emptyList(),
+    /** False for accounts like IBKR or SRS that send no alerts: their moves are ticked by hand. */
+    val sendsAlerts: Boolean = true,
+    val order: Int = 0,
+)
+
+@Serializable
+data class Category(
+    val id: String,
+    val name: String,
+    val color: String,
+    val order: Int = 0,
+)
+
+@Serializable
+enum class TxKind {
+    /** Money spent. The only kind that counts as spending. */
+    SPEND,
+    /** Money coming in from outside: salary, refunds. */
+    INCOME,
+    /** Money moving between two of the user's own accounts, card bills included. */
+    TRANSFER,
+    /** The gap found when the user sets a real balance: interest, cashback, fees. Never spending. */
+    UNTRACKED,
+    /** The balance an account started with. */
+    OPENING,
+}
+
+@Serializable
+data class Tx(
+    val id: String,
+    val kind: TxKind,
+    val amount: Long,
+    val time: Long,
+    /** For SPEND and INCOME the account, for TRANSFER the account the money left. */
+    val accountId: String?,
+    /** For TRANSFER, the account the money went to. */
+    val toAccountId: String? = null,
+    val merchant: String = "",
+    val categoryId: String? = null,
+    val note: String = "",
+    /** Where it came from, in words: "From a UOB alert at 8:12 AM". */
+    val source: String = "",
+    /** Added by a repeat whose amount can change, until the user confirms it. */
+    val checkAmount: Boolean = false,
+    /** The user said a payment from an account not meant for this category is fine. */
+    val wrongAccountOk: Boolean = false,
+    val repeatId: String? = null,
+    val planId: String? = null,
+    /** A bank alert has been merged into this repeat entry. */
+    val alertMerged: Boolean = false,
+    /** Text of the alert it was read from, if any, to show and to teach from. */
+    val alertText: String = "",
+)
+
+@Serializable
+enum class Frequency { MONTHLY, YEARLY }
+
+@Serializable
+data class Repeat(
+    val id: String,
+    val name: String,
+    val amount: Long,
+    val frequency: Frequency = Frequency.MONTHLY,
+    /** Day of the month, 1 to 31. In a shorter month 29 to 31 fall on its last day. */
+    val day: Int,
+    /** For YEARLY, the month 1 to 12. */
+    val month: Int = 1,
+    val accountId: String?,
+    val categoryId: String?,
+    val amountCanChange: Boolean = false,
+    /** The last period it was added for: "2026-12" for monthly, "2026" for yearly. */
+    val lastAdded: String? = null,
+)
+
+/** A move planned every month, like salary into UOB or UOB to IBKR. fromId null means money from outside (salary). */
+@Serializable
+data class PlannedMove(
+    val id: String,
+    val fromId: String?,
+    val toId: String,
+    val amount: Long,
+    val day: Int,
+    val label: String = "",
+)
+
+@Serializable
+enum class GoalKind { YEARLY_CAP, MONTHLY_TARGET }
+
+/** A cap or a target for money going into an account, like the SRS yearly cap. */
+@Serializable
+data class Goal(
+    val id: String,
+    val name: String,
+    val accountId: String,
+    val amount: Long,
+    val kind: GoalKind = GoalKind.YEARLY_CAP,
+)
+
+@Serializable
+enum class Direction { SPENT, RECEIVED, MOVED_OUT }
+
+/** A wording the user taught: the alert text with the amount, shop and card turned into gaps. */
+@Serializable
+data class Pattern(
+    val id: String,
+    /** The app the alert came from, or "" for any app. */
+    val app: String,
+    val regex: String,
+    val direction: Direction,
+    /** The example the user taught it with, shown in Settings. */
+    val example: String,
+    /** When the alert has no card digits, the account it is for. */
+    val accountId: String? = null,
+    val created: Long = 0,
+)
+
+/** An alert Purrse could not read, or only guessed, waiting in the inbox. */
+@Serializable
+data class PendingAlert(
+    val id: String,
+    val app: String,
+    val appLabel: String,
+    val text: String,
+    val time: Long,
+    val guess: Guess? = null,
+    /** The first alert from an app the user hasn't picked yet. */
+    val newApp: Boolean = false,
+)
+
+@Serializable
+data class Guess(
+    val amount: Long,
+    val direction: Direction,
+    val merchant: String = "",
+    val last4: String? = null,
+)
+
+@Serializable
+data class Settings(
+    val setupDone: Boolean = false,
+    /** Package names of the apps whose notifications Purrse reads. */
+    val alertApps: List<String> = emptyList(),
+    /** Apps that posted something with an amount, so Settings can offer them. Package to label. */
+    val seenApps: Map<String, String> = emptyMap(),
+    /** Apps the user said aren't banks. Their notifications are never read. */
+    val ignoredApps: List<String> = emptyList(),
+    val mergeMinutes: Int = 5,
+    val lastBackup: Long? = null,
+)
+
+@Serializable
+data class Store(
+    val version: Int = 1,
+    val accounts: List<Account> = emptyList(),
+    val categories: List<Category> = Defaults.categories,
+    val txs: List<Tx> = emptyList(),
+    val repeats: List<Repeat> = emptyList(),
+    val plan: List<PlannedMove> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val patterns: List<Pattern> = emptyList(),
+    val inbox: List<PendingAlert> = emptyList(),
+    /** Needs-you items the user dismissed, by key. */
+    val dismissed: List<String> = emptyList(),
+    val settings: Settings = Settings(),
+)
+
+object Defaults {
+    val categories = listOf(
+        Category("food", "Food", "#E8875A", 0),
+        Category("groceries", "Groceries", "#0F766E", 1),
+        Category("transport", "Transport", "#3B6FB6", 2),
+        Category("shopping", "Shopping", "#9B5DC1", 3),
+        Category("bills", "Bills", "#7A7468", 4),
+        Category("fun", "Fun", "#B08A12", 5),
+        Category("health", "Health", "#C0566B", 6),
+        Category("other", "Other", "#8C8577", 7),
+    )
+
+    val colors = listOf(
+        "#0F766E", "#E8875A", "#3B6FB6", "#9B5DC1", "#B08A12", "#C0566B",
+        "#7A7468", "#2E8B57", "#B4461F", "#5E7CE2", "#D4A017", "#4A4A4A",
+    )
+
+    val jobs = listOf("Bills", "Daily spending", "Shopping", "Savings", "Investing", "Retirement", "Salary")
+}
