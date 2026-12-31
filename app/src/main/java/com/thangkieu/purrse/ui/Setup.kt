@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,7 +69,22 @@ fun SetupFlow(repo: Repo, s: Store) {
     }
     BackHandler(enabled = step > 0) { step-- }
 
-    Scaffold { pad ->
+    Scaffold(bottomBar = {
+        androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (step > 0) TextButton(onClick = { step-- }) { Text("Back") }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                if (step in 1..2) TextButton(onClick = { step++ }) { Text("Skip") }
+                Button(
+                    onClick = {
+                        if (step < steps - 1) step++
+                        else repo.launchUpdate { it.copy(settings = it.settings.copy(setupDone = true)) }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(if (step < steps - 1) "Next" else "Go to my accounts") }
+            }
+        }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LinearWavyProgressIndicator(progress = { (step + 1f) / steps }, modifier = Modifier.fillMaxWidth())
             Muted("Step ${step + 1} of $steps")
@@ -129,19 +145,6 @@ fun SetupFlow(repo: Repo, s: Store) {
                     Muted("To back up, go to Settings > Backup, restore and export and save the file to Google Drive.")
                     Credit()
                 }
-            }
-            Gap()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (step > 0) TextButton(onClick = { step-- }) { Text("Back") }
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                if (step in 1..2) TextButton(onClick = { step++ }) { Text("Skip") }
-                Button(
-                    onClick = {
-                        if (step < steps - 1) step++
-                        else repo.launchUpdate { it.copy(settings = it.settings.copy(setupDone = true)) }
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(if (step < steps - 1) "Next" else "Go to my accounts") }
             }
         }
     }
