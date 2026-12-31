@@ -20,6 +20,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Material 3 versions and what they need
+        continue-on-error: true
+        run: scripts/probe-material3.sh
       - name: Which Material 3
         run: ./gradlew -q :app:printMaterial3
       - name: Test and build

@@ -3,8 +3,8 @@ agp = "8.9.1"
 kotlin = "2.2.0"
 composeBom = "2025.04.00"
 # Material 3 Expressive (MaterialExpressiveTheme, MotionScheme.expressive(), ToggleButton groups, wavy progress,
-# MaterialShapes, flexible top app bar) is in the 1.5 alphas. The newest 1.5.0 alpha is picked; CI prints which.
-material3 = "1.5.0-alpha+"
+# MaterialShapes, flexible top app bar) is in the 1.5 alphas. Newer alphas need compile SDK 37 and AGP 9.1.
+material3 = "1.5.0-alpha10"
 activityCompose = "1.10.1"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
