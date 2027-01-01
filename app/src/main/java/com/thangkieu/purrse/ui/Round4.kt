@@ -1,0 +1,497 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.thangkieu.purrse.ui
+
+import android.graphics.drawable.Drawable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.thangkieu.purrse.core.AccountType
+import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.Pattern
+import com.thangkieu.purrse.core.Period
+import com.thangkieu.purrse.core.Store
+import com.thangkieu.purrse.core.TxKind
+import com.thangkieu.purrse.data.Repo
+import java.time.LocalDate
+import java.time.YearMonth
+
+// Round 4: the pieces drawn in the prototype that more than one screen uses.
+
+/** Material's swap_vert arrows, drawn here because Purrse only ships the core icons. */
+val SwapVertIcon: ImageVector = ImageVector.Builder("SwapVert", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(16f, 17.01f); verticalLineTo(10f); horizontalLineTo(14f); verticalLineTo(17.01f); horizontalLineTo(11f)
+        lineTo(15f, 21f); lineTo(19f, 17.01f); close()
+        moveTo(9f, 3f); lineTo(5f, 6.99f); horizontalLineTo(8f); verticalLineTo(14f); horizontalLineTo(10f); verticalLineTo(6.99f); horizontalLineTo(13f); close()
+    }
+}.build()
+
+/** A checkbox with rounder corners than Material's, as in the design. */
+@Composable
+fun RoundCheck(checked: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(7.dp)
+    val c = MaterialTheme.colorScheme
+    Box(
+        modifier.size(48.dp).then(if (onChange != null) Modifier.clip(RoundedCornerShape(24.dp)).clickable { onChange(!checked) } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(22.dp).clip(shape)
+                .background(if (checked) c.primary else Color.Transparent)
+                .border(2.dp, if (checked) c.primary else c.onSurfaceVariant, shape),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Icon(Icons.Filled.Check, "Ticked", Modifier.size(16.dp), tint = c.onPrimary) }
+    }
+}
+
+/** Slide a row left to show Delete. [onDelete] usually asks first; the row springs back either way. */
+@Composable
+fun SwipeToDelete(onDelete: () -> Unit, shape: RoundedCornerShape = RoundedCornerShape(20.dp), content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) onDelete(); false })
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        modifier = Modifier.clip(shape),
+        backgroundContent = {
+            val moving = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            Box(
+                Modifier.fillMaxSize().clip(shape).background(if (moving) MaterialTheme.colorScheme.error else Color.Transparent).padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (moving) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Delete", color = MaterialTheme.colorScheme.onError, fontWeight = FontWeight.SemiBold)
+                    HGap(8.dp)
+                    Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onError)
+                }
+            }
+        },
+    ) { content() }
+}
+
+/** A yes or no before something is deleted. */
+@Composable
+fun ConfirmDelete(title: String, text: String, onYes: () -> Unit, onNo: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onNo,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onYes) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onNo) { Text("Cancel") } },
+    )
+}
+
+/** The ⋮ button with its menu. */
+@Composable
+fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More") }
+        DropdownMenu(open, { open = false }) {
+            items.forEach { (label, act) -> DropdownMenuItem(text = { Text(label) }, onClick = { open = false; act() }) }
+        }
+    }
+}
+
+/** Money in, money out, a line, and what is left, in the same size. No signs: green is in, red is out. */
+@Composable
+fun Statement(moneyIn: Long, moneyOut: Long, modifier: Modifier = Modifier) {
+    val m = LocalMoneyColors.current
+    val net = moneyIn - moneyOut
+    Column(modifier.fillMaxWidth()) {
+        StatementLine("Money in", Money.format(moneyIn), m.into)
+        StatementLine("Money out", Money.format(moneyOut), m.out)
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(Modifier.width(140.dp), thickness = 1.5.dp, color = MaterialTheme.colorScheme.outline)
+        }
+        StatementLine("", Money.format(kotlin.math.abs(net)), if (net < 0) m.out else m.into)
+    }
+}
+
+@Composable
+private fun StatementLine(label: String, value: String, color: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+    }
+}
+
+/** This month so far against the same days of last month. */
+class MonthCompare(val ym: YearMonth, val day: Int, val inNow: Long, val inBefore: Long, val outNow: Long, val outBefore: Long, val cats: List<Triple<com.thangkieu.purrse.core.Category?, Long, Long>>) {
+    val hasBefore get() = inBefore > 0 || outBefore > 0
+}
+
+fun monthCompare(repo: Repo, s: Store, ym: YearMonth): MonthCompare {
+    val l = repo.ledger
+    val today = LocalDate.now()
+    val day = if (ym == YearMonth.from(today)) today.dayOfMonth else ym.lengthOfMonth()
+    val now = l.period(ym)
+    val prevYm = ym.minusMonths(1)
+    val prev = l.period(prevYm)
+    val d = day.coerceIn(1, prevYm.lengthOfMonth())
+    val cut = minOf(prev.end, prevYm.atDay(d).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+    val before = Period(prev.start, cut, prevYm)
+    fun moneyIn(p: Period) = s.txs.filter { it.kind == TxKind.INCOME && it.time >= p.start && it.time < p.end }.sumOf { it.amount }
+    val a = l.byCategory(s, now).associate { it.first?.id to it }
+    val b = l.byCategory(s, before).associate { it.first?.id to it }
+    val cats = (a.keys + b.keys).distinct().map { id -> Triple(a[id]?.first ?: b[id]?.first, a[id]?.second ?: 0L, b[id]?.second ?: 0L) }
+        .sortedByDescending { it.second }
+    return MonthCompare(ym, day, moneyIn(now), moneyIn(before), l.spent(s, now), l.spent(s, before), cats)
+}
+
+/** The box on Home that opens the comparison. Shown only when last month has data. */
+@Composable
+fun CompareBox(c: MonthCompare, onClick: () -> Unit) {
+    val m = LocalMoneyColors.current
+    val diff = c.outNow - c.outBefore
+    val last = monthName(c.ym.minusMonths(1))
+    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val text = buildAnnotatedString {
+                when {
+                    diff == 0L -> append("The same spent as by this day in $last")
+                    else -> {
+                        withStyle(SpanStyle(color = if (diff > 0) m.out else m.into, fontWeight = FontWeight.SemiBold)) { append(Money.short(kotlin.math.abs(diff))) }
+                        append(if (diff > 0) " more spent than by this day in $last" else " less spent than by this day in $last")
+                    }
+                }
+            }
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The comparison sheet: money in and out, then each category, this month against the same days last month. */
+@Composable
+fun CompareSheet(c: MonthCompare, onClose: () -> Unit) {
+    val last = monthName(c.ym.minusMonths(1))
+    PurrseSheet(onClose) {
+        Text("${monthName(c.ym)} against $last", style = MaterialTheme.typography.titleLarge)
+        Muted("Day 1 to ${c.day} of each month")
+        Gap()
+        SectionCard {
+            CompareHead(monthName(c.ym).take(3), last.take(3))
+            CompareRow("Money in", c.inNow, c.inBefore, LocalMoneyColors.current.into)
+            CompareRow("Money out", c.outNow, c.outBefore, LocalMoneyColors.current.out)
+        }
+        Gap()
+        SectionCard(title = "By category") {
+            CompareHead(monthName(c.ym).take(3), last.take(3))
+            val max = c.cats.maxOfOrNull { maxOf(it.second, it.third) }?.coerceAtLeast(1) ?: 1
+            c.cats.forEach { (cat, now, before) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ItemIcon(cat?.icon, cat?.name ?: "?", parseColor(cat?.color ?: "#8C8577"), 32.dp)
+                    HGap(10.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(cat?.name ?: "No category", style = MaterialTheme.typography.bodyMedium)
+                        Gap(4.dp)
+                        Bar(now.toFloat() / max, parseColor(cat?.color ?: "#8C8577"))
+                        Gap(2.dp)
+                        Bar(before.toFloat() / max, parseColor(cat?.color ?: "#8C8577").copy(alpha = 0.3f))
+                    }
+                    HGap(10.dp)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(Money.short(now), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Muted(Money.short(before))
+                    }
+                }
+            }
+            Muted("Dark bars are ${monthName(c.ym)}, light bars $last.")
+        }
+    }
+}
+
+@Composable
+private fun CompareHead(a: String, b: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.weight(1f))
+        Text(a, Modifier.width(92.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text(b, Modifier.width(92.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    }
+}
+
+@Composable
+private fun CompareRow(label: String, now: Long, before: Long, color: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(Money.short(now), Modifier.width(92.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = color, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
+        Text(Money.short(before), Modifier.width(92.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
+    }
+}
+
+@Composable
+fun Bar(fraction: Float, color: Color) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
+    }
+}
+
+// ---------------- Spending by category, full screen ----------------
+
+/** Every category with its amount, share and a bar. Tapping one shows its transactions. */
+@Composable
+fun CategorySpendScreen(repo: Repo, s: Store, ymText: String, nav: Nav) {
+    val ym = YearMonth.parse(ymText)
+    val byCat = repo.ledger.byCategory(s, repo.ledger.period(ym))
+    val total = byCat.sumOf { it.second }.coerceAtLeast(1)
+    val max = byCat.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+    Scaffold(topBar = { BackBar("Spending in ${monthName(ym)}", nav) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text(Money.format(byCat.sumOf { it.second }), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = LocalMoneyColors.current.out) }
+            if (byCat.isEmpty()) item { Muted("Nothing spent in ${monthName(ym)} yet.") }
+            items(byCat, key = { it.first?.id ?: "none" }) { (c, v) ->
+                val color = parseColor(c?.color ?: "#8C8577")
+                Surface(onClick = { nav.push(Screen.CategoryTxs(c?.id, ymText)) }, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ItemIcon(c?.icon, c?.name ?: "?", color)
+                        HGap()
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(c?.name ?: "No category", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                Text(Money.format(v), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            Gap(6.dp)
+                            Bar(v.toFloat() / max, color)
+                            Gap(4.dp)
+                            Muted("${v * 100 / total}% of spending")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One category's transactions in a month. */
+@Composable
+fun CategoryTxsScreen(repo: Repo, s: Store, catId: String?, ymText: String, nav: Nav, openTx: (String) -> Unit) {
+    val ym = YearMonth.parse(ymText)
+    val p = repo.ledger.period(ym)
+    val cat = s.categories.firstOrNull { it.id == catId }
+    val list = repo.ledger.spends(s, p).filter { it.categoryId == catId }.sortedByDescending { it.time }
+    Scaffold(topBar = { BackBar("${cat?.name ?: "No category"} in ${monthName(ym)}", nav) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Muted("${list.size} transaction${if (list.size == 1) "" else "s"} · ${Money.format(list.sumOf { it.amount })}") }
+            items(list, key = { it.id }) { t -> TxRow(s, t) { openTx(t.id) } }
+        }
+    }
+}
+
+// ---------------- Account details, full screen ----------------
+
+@Composable
+fun AccountDetailScreen(repo: Repo, s: Store, id: String, nav: Nav, toast: (String) -> Unit, openTx: (String) -> Unit) {
+    val a = s.accounts.firstOrNull { it.id == id }
+    if (a == null) { LaunchedEffect(Unit) { nav.back() }; return }
+    val l = repo.ledger
+    val p = l.period(YearMonth.now())
+    var setting by remember { mutableStateOf(false) }
+    Scaffold(topBar = {
+        BackBar(a.name, nav) {
+            MoreMenu(listOf("Edit account" to { nav.push(Screen.AccountEdit(a.id)) }, "Set balance" to { setting = true }))
+        }
+    }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ItemIcon(a.icon, a.name, parseColor(a.color), 52.dp)
+                    HGap()
+                    Column {
+                        Text(Money.format(l.balance(s, a.id)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Muted(updatedText(l.lastUpdated(s, a.id)))
+                    }
+                }
+            }
+            item {
+                SectionCard {
+                    InfoBlock("What it's for", a.job.ifEmpty { typeLabel(a.type) })
+                    InfoBlock("Monthly limit", a.monthlyLimit?.let { "${Money.short(l.spent(s, p, a.id))} of ${Money.short(it)} this month" } ?: "None")
+                    InfoBlock("Meant for", if (a.meantFor.isEmpty()) "Anything" else a.meantFor.mapNotNull { c -> s.categories.firstOrNull { it.id == c }?.name }.joinToString(", "))
+                    InfoBlock("Card digits", if (a.last4.isEmpty()) "None" else a.last4.joinToString(", ") { "··$it" })
+                    if (a.billFromId != null) InfoBlock("Bill paid from", accountName(s, a.billFromId))
+                }
+            }
+            item { Text("Latest here", style = MaterialTheme.typography.titleMedium) }
+            val latest = s.txs.filter { it.accountId == a.id || it.toAccountId == a.id }.sortedByDescending { it.time }.take(20)
+            if (latest.isEmpty()) item { Muted("Nothing yet.") }
+            items(latest, key = { it.id }) { t -> TxRow(s, t) { openTx(t.id) } }
+            item {
+                OutlinedButton(onClick = { setting = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Set balance") }
+            }
+        }
+    }
+    if (setting) SetBalanceSheet(repo, s, a.id, toast) { setting = false }
+}
+
+/** A label above its value, so long values wrap instead of squeezing the label. */
+@Composable
+fun InfoBlock(label: String, value: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun SetBalanceSheet(repo: Repo, s: Store, id: String, toast: (String) -> Unit, onClose: () -> Unit) {
+    val a = s.accounts.firstOrNull { it.id == id } ?: return
+    var real by remember { mutableStateOf("") }
+    PurrseSheet(onClose) {
+        Text("Set the balance", style = MaterialTheme.typography.titleLarge)
+        Gap(8.dp)
+        Muted((if (a.type == AccountType.CARD) "For a card, enter what you owe. " else "") + "Any gap is saved as untracked (interest, cashback, fees). It never counts as spending.")
+        Gap()
+        AmountField(real, { real = it }, label = "Balance in your bank app")
+        Gap()
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(1f))
+            Button(onClick = {
+                val v = Money.parse(real) ?: return@Button
+                val signed = if (a.type == AccountType.CARD) -v else v
+                repo.launchUpdate { st -> repo.ledger.setRealBalance(st, a.id, signed, System.currentTimeMillis(), Repo.newId()) }
+                toast("Balance set")
+                onClose()
+            }, enabled = Money.parse(real) != null, shapes = ButtonDefaults.shapes()) { Text("Set balance") }
+        }
+    }
+}
+
+// ---------------- Bank apps ----------------
+
+/** An installed app's own icon, or a letter if it isn't on this phone. */
+@Composable
+fun AppIcon(pkg: String, label: String, size: Dp = 40.dp) {
+    val context = LocalContext.current
+    val bmp = remember(pkg) {
+        runCatching {
+            val d: Drawable = context.packageManager.getApplicationIcon(pkg)
+            val px = (size.value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+            val cv = android.graphics.Canvas(b)
+            d.setBounds(0, 0, px, px)
+            d.draw(cv)
+            b.asImageBitmap()
+        }.getOrNull()
+    }
+    if (bmp != null) Image(bmp, label, Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)), contentScale = ContentScale.Crop)
+    else ItemIcon(null, label.ifBlank { "?" }, MaterialTheme.colorScheme.primary, size)
+}
+
+// ---------------- Parsers ----------------
+
+/** The example alert with the taught words marked: amount in the accent, shop in orange, card digits in grey. */
+@Composable
+fun taggedExample(p: Pattern): AnnotatedString {
+    val tokens = Regex("""\S+""").findAll(p.example).toList()
+    val accent = MaterialTheme.colorScheme.primary
+    val shop = Color(0xFFB4461F)
+    val card = MaterialTheme.colorScheme.onSurfaceVariant
+    fun inSpan(i: Int, span: List<Int>?) = span != null && span.size == 2 && i >= span[0] && i <= span[1]
+    return buildAnnotatedString {
+        var at = 0
+        tokens.forEachIndexed { i, m ->
+            append(p.example.substring(at, m.range.first))
+            val color = when {
+                inSpan(i, p.amountSpan) -> accent
+                inSpan(i, p.shopSpan) -> shop
+                inSpan(i, p.cardSpan) -> card
+                else -> null
+            }
+            if (color != null) withStyle(SpanStyle(color = color, background = color.copy(alpha = 0.14f), fontWeight = FontWeight.SemiBold)) { append(m.value) }
+            else append(m.value)
+            at = m.range.last + 1
+        }
+        if (at < p.example.length) append(p.example.substring(at))
+    }
+}
+
+/** One parser: the app's icon and name, what kind of money, the tagged example, then its account and category. */
+@Composable
+fun ParserCard(s: Store, p: Pattern, onClick: () -> Unit) {
+    val cat = s.categories.firstOrNull { it.id == p.categoryId }
+    val appName = s.settings.seenApps[p.app] ?: if (p.app.isEmpty()) "Any app" else p.app
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (p.app.isEmpty()) ItemIcon(null, "Any", MaterialTheme.colorScheme.primary, 36.dp) else AppIcon(p.app, appName, 36.dp)
+                HGap(10.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(appName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Muted(directionText(p.direction))
+                }
+            }
+            Gap(8.dp)
+            Text(taggedExample(p), style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp))
+            Gap(6.dp)
+            Muted(listOfNotNull(p.accountId?.let { "Counted under ${accountName(s, it)}" }, cat?.let { "Always ${it.name}" }).joinToString(" · ").ifEmpty { "Account from card digits · category from the shop" })
+        }
+    }
+}

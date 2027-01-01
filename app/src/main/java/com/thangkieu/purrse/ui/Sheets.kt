@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -101,50 +103,26 @@ fun FixedSheet(title: String, onClose: () -> Unit, content: @Composable ColumnSc
 
 // ---------------- One transaction ----------------
 
+/** Tapping a transaction opens its edit form straight away, with Delete and Save at the bottom right. */
 @Composable
 fun TxSheet(repo: Repo, s: Store, id: String, toast: (String) -> Unit, onClose: () -> Unit) {
     val t = s.txs.firstOrNull { it.id == id }
     if (t == null) { LaunchedEffect(Unit) { onClose() }; return }
     val l = repo.ledger
-    var editing by remember { mutableStateOf(false) }
-    var checkText by remember(id) { mutableStateOf(Money.editText(t.amount)) }
     var showAlert by remember { mutableStateOf(false) }
-
-    if (editing) {
-        FixedSheet("Edit", onClose = { editing = false }) {
-            TxEditor(s, t, onSave = { nt -> repo.launchUpdate { it.replace(nt) }; editing = false; toast("Saved") }, onDelete = {
-                repo.launchUpdate { st -> st.copy(txs = st.txs.filter { it.id != t.id }) }
-                toast("Deleted")
-                onClose()
-            })
-        }
-        return
-    }
-
-    PurrseSheet(onClose) {
-        val cat = s.categories.firstOrNull { it.id == t.categoryId }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (cat != null && t.kind == TxKind.SPEND) ItemIcon(cat.icon, cat.name, parseColor(cat.color), 48.dp)
-            else Avatar(txTitle(s, t), parseColor("#0F766E"), 48.dp)
-            HGap()
-            Column(Modifier.weight(1f)) {
-                Text(txTitle(s, t), style = MaterialTheme.typography.titleLarge)
-                Muted("${txAccounts(s, t)} · ${whenText(t.time)}")
-            }
-            Text(Money.format(t.amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
-        }
-        if (t.source.isNotEmpty()) { Gap(8.dp); Muted(t.source) }
+    var confirm by remember { mutableStateOf(false) }
+    FixedSheet("Transaction", onClose) {
+        if (t.source.isNotEmpty()) Muted(t.source)
         if (t.alertText.isNotEmpty()) {
             TextButton(onClick = { showAlert = !showAlert }) { Text(if (showAlert) "Hide the alert" else "Show the alert") }
             AnimatedVisibility(showAlert) {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) { Text(t.alertText, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
             }
         }
-
         if (l.isWrongAccount(s, t)) {
+            val cat = s.categories.firstOrNull { it.id == t.categoryId }
             val acc = s.accounts.first { it.id == t.accountId }
             val meant = l.accountMeantFor(s, t.categoryId)
-            Gap()
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Column(Modifier.padding(12.dp)) {
                     Text("${cat?.name} isn't what ${acc.name} is for.", color = MaterialTheme.colorScheme.onTertiaryContainer)
@@ -155,57 +133,18 @@ fun TxSheet(repo: Repo, s: Store, id: String, toast: (String) -> Unit, onClose: 
                             toast("Counted under ${meant.name}")
                         }) { Text("Count under ${meant.name}") }
                     }
-                    if (meant != null) Muted("Counting it under ${meant.name} moves it to that account's spending and balance.")
                 }
             }
         }
-
-        if (t.checkAmount) {
-            Gap()
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Same as last time? Change it if the bill differs.")
-                    Gap(8.dp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AmountField(checkText, { checkText = it }, modifier = Modifier.weight(1f))
-                        HGap(8.dp)
-                        Button(onClick = {
-                            val a = Money.parse(checkText) ?: return@Button
-                            repo.launchUpdate { it.replace(t.copy(amount = a, checkAmount = false)) }
-                            toast("Amount confirmed")
-                        }, shapes = ButtonDefaults.shapes()) { Text("Confirm") }
-                    }
-                }
-            }
-        }
-
-        if (t.kind == TxKind.TRANSFER && (t.toAccountId == null || t.accountId == null)) {
-            Gap()
-            PickField(
-                if (t.toAccountId == null) "Where did it go?" else "Where did it come from?",
-                accountPicks(s).filter { it.value != (t.accountId ?: t.toAccountId) }, null,
-                { other -> repo.launchUpdate { st -> st.replace(if (t.toAccountId == null) t.copy(toAccountId = other) else t.copy(accountId = other)) } },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (t.accountId != null) TextButton(onClick = { repo.launchUpdate { it.replace(t.copy(kind = TxKind.SPEND, toAccountId = null)) } }) { Text("It's spending") }
-                if (t.toAccountId != null) TextButton(onClick = { repo.launchUpdate { it.replace(t.copy(kind = TxKind.INCOME, accountId = t.toAccountId, toAccountId = null)) } }) { Text("It's money in") }
-            }
-        }
-
-        if (t.kind == TxKind.SPEND) {
-            Gap()
-            PickField("Category", categoryPicks(s), t.categoryId, { c -> repo.launchUpdate { it.replace(t.copy(categoryId = c)) } })
-        }
-
-        var note by remember(id) { mutableStateOf(t.note) }
-        Gap()
-        Field(note, { note = it }, "Note", placeholder = "Add a note")
-        Gap()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { if (note != t.note) repo.launchUpdate { it.replace(t.copy(note = note)) }; onClose() }, shapes = ButtonDefaults.shapes()) { Text("Done") }
-            OutlinedButton(onClick = { editing = true }, shapes = ButtonDefaults.shapes()) { Text("Edit") }
-        }
+        if (t.checkAmount) Muted("Added as a recurring payment. Change the amount if the bill differs, then save.")
+        TxEditor(s, t, onSave = { nt -> repo.launchUpdate { it.replace(nt) }; toast("Saved"); onClose() }, onDelete = { confirm = true })
     }
+    if (confirm) ConfirmDelete("Delete this transaction?", "${txTitle(s, t)}, ${Money.format(kotlin.math.abs(t.amount))}. Balances and spending update.", onYes = {
+        repo.launchUpdate { st -> st.copy(txs = st.txs.filter { it.id != t.id }) }
+        confirm = false
+        toast("Deleted")
+        onClose()
+    }, onNo = { confirm = false })
 }
 
 @Composable
@@ -217,6 +156,7 @@ private fun TxEditor(s: Store, t: Tx, onSave: (Tx) -> Unit, onDelete: () -> Unit
     var to by remember { mutableStateOf(t.toAccountId) }
     var cat by remember { mutableStateOf(t.categoryId) }
     var time by remember { mutableLongStateOf(t.time) }
+    var note by remember { mutableStateOf(t.note) }
     if (kind == TxKind.SPEND || kind == TxKind.INCOME || kind == TxKind.TRANSFER) {
         Segmented(listOf(TxKind.SPEND to "Spending", TxKind.INCOME to "Money in", TxKind.TRANSFER to "Transfer"), kind, { kind = it })
     }
@@ -226,14 +166,19 @@ private fun TxEditor(s: Store, t: Tx, onSave: (Tx) -> Unit, onDelete: () -> Unit
     if (kind == TxKind.TRANSFER) PickField("To", accountPicks(s).filter { it.value != acc }, to, { to = it })
     if (kind == TxKind.SPEND) PickField("Category", categoryPicks(s), cat, { cat = it })
     DateTimeField("Date", time, { time = it })
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Field(note, { note = it }, "Note", placeholder = "Add a note")
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         Button(onClick = {
             val a = Money.parse(amount) ?: return@Button
             val signed = if (t.kind == TxKind.UNTRACKED && t.amount < 0) -a else a
             onSave(t.copy(kind = kind, amount = signed, merchant = where, accountId = acc, toAccountId = if (kind == TxKind.TRANSFER) to else null,
-                categoryId = if (kind == TxKind.SPEND) cat else null, checkAmount = false, time = time))
-        }, shapes = ButtonDefaults.shapes()) { Text("Save") }
-        TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                categoryId = if (kind == TxKind.SPEND) cat else null, checkAmount = false, time = time, note = note))
+        }, enabled = Money.parse(amount) != null, shapes = ButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
+            HGap(6.dp)
+            Text("Save")
+        }
     }
 }
 
@@ -282,57 +227,6 @@ fun AddSheet(repo: Repo, s: Store, toast: (String) -> Unit, onClose: () -> Unit)
             modifier = Modifier.fillMaxWidth(),
             shapes = ButtonDefaults.shapes(),
         ) { Text(when (kind) { TxKind.TRANSFER -> "Add transfer"; TxKind.INCOME -> "Add money in"; else -> "Add spending" }) }
-    }
-}
-
-// ---------------- One account ----------------
-
-@Composable
-fun AccountSheet(repo: Repo, s: Store, id: String, nav: Nav, toast: (String) -> Unit, openTx: (String) -> Unit, onClose: () -> Unit) {
-    val a = s.accounts.firstOrNull { it.id == id }
-    if (a == null) { LaunchedEffect(Unit) { onClose() }; return }
-    val l = repo.ledger
-    val p = l.period(YearMonth.now())
-    var real by remember { mutableStateOf("") }
-    PurrseSheet(onClose) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ItemIcon(a.icon, a.name, parseColor(a.color), 48.dp)
-            HGap()
-            Column(Modifier.weight(1f)) {
-                Text(a.name, style = MaterialTheme.typography.titleLarge)
-                Muted(a.job.ifEmpty { typeLabel(a.type) })
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(Money.format(l.balance(s, a.id)), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Muted(updatedText(l.lastUpdated(s, a.id)))
-            }
-        }
-        Gap()
-        SectionCard {
-            InfoRow("Monthly limit", a.monthlyLimit?.let { "${Money.short(l.spent(s, p, a.id))} of ${Money.short(it)}" } ?: "None")
-            InfoRow("Meant for", if (a.meantFor.isEmpty()) "Anything" else a.meantFor.mapNotNull { c -> s.categories.firstOrNull { it.id == c }?.name }.joinToString(", "))
-            InfoRow("Card digits", if (a.last4.isEmpty()) "None" else a.last4.joinToString(", ") { "··$it" })
-            if (a.billFromId != null) InfoRow("Bill paid from", accountName(s, a.billFromId))
-        }
-        Label("Set the real balance")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AmountField(real, { real = it }, label = "Balance in your bank app", modifier = Modifier.weight(1f))
-            HGap(8.dp)
-            Button(onClick = {
-                val v = Money.parse(real) ?: return@Button
-                val signed = if (a.type == AccountType.CARD) -v else v
-                repo.launchUpdate { st -> l.setRealBalance(st, a.id, signed, System.currentTimeMillis(), Repo.newId()) }
-                real = ""
-                toast("Balance set")
-            }, shapes = ButtonDefaults.shapes()) { Text("Set") }
-        }
-        Muted((if (a.type == AccountType.CARD) "For a card, enter what you owe. " else "") + "Any gap is saved as untracked (interest, cashback, fees). It never counts as spending.")
-        Label("Latest here")
-        val latest = s.txs.filter { it.accountId == a.id || it.toAccountId == a.id }.sortedByDescending { it.time }.take(6)
-        if (latest.isEmpty()) Muted("Nothing yet.")
-        latest.forEach { t -> TxRow(s, t) { openTx(t.id) }; Gap(6.dp) }
-        Gap()
-        FilledTonalButton(onClick = { onClose(); nav.push(Screen.AccountEdit(a.id)) }, shapes = ButtonDefaults.shapes()) { Text("Edit account") }
     }
 }
 

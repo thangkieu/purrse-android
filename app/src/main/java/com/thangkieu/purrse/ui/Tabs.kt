@@ -117,7 +117,7 @@ fun AccountsTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
     val needs = l.needsYou(s, now)
     var arranging by rememberSaveable { mutableStateOf(false) }
     LazyColumn(modifier.fillMaxWidth(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "glance") { MonthGlance(repo, s, ym, Modifier.animateItem()) }
+        item(key = "glance") { MonthGlance(repo, s, ym, Modifier.animateItem()) { setSheet(Sheet.Compare(ym.toString())) } }
         item(key = "needs") {
             AnimatedVisibility(needs.isNotEmpty()) {
                 SectionCard(title = "Needs you") {
@@ -127,7 +127,7 @@ fun AccountsTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
                             Modifier.fillMaxWidth().clickable {
                                 when (n.kind) {
                                     NeedKind.INBOX -> nav.push(Screen.Inbox)
-                                    NeedKind.LIMIT -> setSheet(Sheet.AccountDetail(n.refId!!))
+                                    NeedKind.LIMIT -> nav.push(Screen.AccountDetail(n.refId!!))
                                     else -> setSheet(Sheet.TxDetail(n.refId!!))
                                 }
                             }.padding(vertical = 10.dp),
@@ -150,7 +150,7 @@ fun AccountsTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
                 Text("Your accounts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (s.accounts.size > 1) {
                     if (arranging) FilledTonalButton(onClick = { arranging = false }, shapes = ButtonDefaults.shapes()) { Text("Done") }
-                    else IconButton(onClick = { arranging = true }) { Icon(Icons.Filled.Menu, "Arrange accounts") }
+                    else IconButton(onClick = { arranging = true }) { Icon(SwapVertIcon, "Arrange accounts") }
                 }
             }
         }
@@ -164,7 +164,7 @@ fun AccountsTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
         }
         if (arranging) item(key = "arrange") { ArrangeAccounts(repo, s, ym) }
         else items(s.accounts.sortedBy { it.order }, key = { it.id }) { a ->
-            Box(Modifier.animateItem()) { AccountCard(repo, s, a, ym, null) { setSheet(Sheet.AccountDetail(a.id)) } }
+            Box(Modifier.animateItem()) { AccountCard(repo, s, a, ym, null) { nav.push(Screen.AccountDetail(a.id)) } }
         }
     }
 }
@@ -252,73 +252,67 @@ private fun AccountCard(repo: Repo, s: Store, a: Account, ym: YearMonth, handle:
 // ---------------- Spending ----------------
 
 @Composable
-fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, modifier: Modifier) {
+fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?) -> Unit, toast: (String) -> Unit, modifier: Modifier) {
     val l = repo.ledger
     val p = l.period(ym)
-    var cat by rememberSaveable { mutableStateOf<String?>(null) }
-    var catPicked by rememberSaveable { mutableStateOf(false) }
     var acc by rememberSaveable { mutableStateOf<String?>(null) }
-    var kind by rememberSaveable { mutableStateOf("all") }
+    var deleting by remember { mutableStateOf<Tx?>(null) }
     val byCat = l.byCategory(s, p)
     val list = s.txs.filter { it.time >= p.start && it.time < p.end && it.kind != TxKind.OPENING }
-        .filter {
-            when {
-                catPicked -> it.kind == TxKind.SPEND && it.categoryId == cat
-                kind == "spend" -> it.kind == TxKind.SPEND
-                kind == "in" -> it.kind == TxKind.INCOME
-                kind == "move" -> it.kind == TxKind.TRANSFER
-                else -> true
-            }
-        }
-        .filter { acc == null || it.accountId == acc }
+        .filter { acc == null || it.accountId == acc || it.toAccountId == acc }
         .sortedByDescending { it.time }
-    val pick: (String?) -> Unit = { id -> if (catPicked && cat == id) { catPicked = false; cat = null } else { catPicked = true; cat = id } }
+    val openCat: (String?) -> Unit = { id -> nav.push(Screen.CategoryTxs(id, ym.toString())) }
 
     LazyColumn(modifier.fillMaxWidth(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (byCat.isNotEmpty()) item(key = "pie") {
-            SectionCard(title = "By category", trailing = { Muted("Tap to filter") }) {
-                Pie(byCat.map { (c, v) -> Triple(c?.id, parseColor(c?.color ?: "#8C8577"), v) }, if (catPicked) cat else null, catPicked, pick)
-                Gap()
-                val total = byCat.sumOf { it.second }.coerceAtLeast(1)
-                byCat.forEach { (c, v) ->
-                    val selected = catPicked && cat == c?.id
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .clickable { pick(c?.id) }.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ItemIcon(c?.icon, c?.name ?: "?", parseColor(c?.color ?: "#8C8577"), 28.dp)
-                        HGap(10.dp)
-                        Text(c?.name ?: "No category", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Muted("${v * 100 / total}%")
-                        HGap(10.dp)
-                        Text(Money.short(v), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            SectionCard(title = "By category", trailing = {
+                TextButton(onClick = { nav.push(Screen.CategorySpend(ym.toString())) }) { Text("See all") }
+            }) {
+                // The pie with its legend beside it; the full list is behind See all.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(150.dp)) {
+                        Pie(byCat.map { (c, v) -> Triple(c?.id, parseColor(c?.color ?: "#8C8577"), v) }, null, false, openCat)
+                    }
+                    HGap(14.dp)
+                    val total = byCat.sumOf { it.second }.coerceAtLeast(1)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        byCat.take(5).forEach { (c, v) ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { openCat(c?.id) }.padding(vertical = 5.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Dot(parseColor(c?.color ?: "#8C8577"))
+                                HGap(8.dp)
+                                Text(c?.name ?: "No category", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${v * 100 / total}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        if (byCat.size > 5) Muted("and ${byCat.size - 5} more", Modifier.padding(start = 4.dp))
                     }
                 }
             }
         }
-        item(key = "kinds") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("all" to "All", "spend" to "Spending", "in" to "Money in", "move" to "Moves")) { (k, name) ->
-                    FilterChip(selected = kind == k && !catPicked, onClick = { kind = k; catPicked = false; cat = null }, label = { Text(name) })
-                }
-            }
-        }
         if (s.accounts.size > 1) item(key = "accs") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(selected = acc == null, onClick = { acc = null }, label = { Text("All accounts") }) }
-                items(s.accounts.sortedBy { it.order }) { a -> FilterChip(selected = acc == a.id, onClick = { acc = a.id }, label = { Text(a.name) }) }
-            }
-        }
-        item(key = "title") {
-            Text(
-                if (catPicked) (s.categories.firstOrNull { it.id == cat }?.name ?: "No category") + " in ${monthName(ym)}" else "${list.size} in ${monthName(ym)}",
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            PickField(
+                "Account",
+                listOf(Pick<String?>(null, "All accounts")) + accountPicks(s).map { Pick<String?>(it.value, it.label, it.icon, it.color) },
+                acc, { acc = it },
             )
         }
+        item(key = "title") {
+            Text("${list.size} in ${monthName(ym)}", style = MaterialTheme.typography.titleMedium)
+        }
         if (list.isEmpty()) item(key = "none") { Muted("Nothing here yet. Transactions show up when a bank alert is read, or when you add one.") }
-        items(list, key = { it.id }) { t -> Box(Modifier.animateItem()) { TxRow(s, t) { setSheet(Sheet.TxDetail(t.id)) } } }
+        items(list, key = { it.id }) { t ->
+            Box(Modifier.animateItem()) { SwipeToDelete({ deleting = t }) { TxRow(s, t) { setSheet(Sheet.TxDetail(t.id)) } } }
+        }
+    }
+    deleting?.let { t ->
+        ConfirmDelete("Delete this transaction?", "${txTitle(s, t)}, ${Money.format(kotlin.math.abs(t.amount))}. Balances and spending update.", onYes = {
+            repo.launchUpdate { st -> st.copy(txs = st.txs.filter { it.id != t.id }) }
+            deleting = null
+            toast("Deleted")
+        }, onNo = { deleting = null })
     }
 }
 
@@ -329,9 +323,9 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
     val grow = remember { Animatable(0f) }
     LaunchedEffect(Unit) { grow.animateTo(1f, tween(700)) }
     val track = MaterialTheme.colorScheme.surfaceContainer
-    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Canvas(
-            Modifier.size(200.dp).pointerInput(slices) {
+            Modifier.fillMaxSize().pointerInput(slices) {
                 detectTapGestures { pos ->
                     val c = Offset(size.width / 2f, size.height / 2f)
                     var deg = (atan2(pos.y - c.y, pos.x - c.x) * 180 / PI).toFloat() + 90f
@@ -345,8 +339,8 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
                 }
             },
         ) {
-            val stroke = 34.dp.toPx()
-            val inset = stroke / 2 + 8.dp.toPx()
+            val stroke = 26.dp.toPx()
+            val inset = stroke / 2 + 4.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
             var start = -90f
@@ -359,7 +353,7 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Muted(if (picked) "This category" else "Total")
-            Text(Money.short(if (picked) slices.filter { it.first == selected }.sumOf { it.third } else total.toLong()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(Money.short(if (picked) slices.filter { it.first == selected }.sumOf { it.third } else total.toLong()), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -375,17 +369,15 @@ fun TxRow(s: Store, t: Tx, onClick: () -> Unit) {
                 if (acc != null) ItemIcon(acc.icon, acc.name, parseColor(acc.color)) else Avatar(t.merchant.ifEmpty { "?" }, parseColor("#8C8577"))
             }
             HGap()
+            // Name, then category and account, then the time on its own last line.
             Column(Modifier.weight(1f)) {
-                Text(txTitle(s, t), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Muted(listOfNotNull(cat?.name.takeIf { t.kind == TxKind.SPEND }, txAccounts(s, t), whenText(t.time)).joinToString(" · "))
+                Text(txTitle(s, t), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Muted(listOfNotNull(cat?.name.takeIf { t.kind == TxKind.SPEND }, txAccounts(s, t)).joinToString(" · "), maxLines = 1)
+                Muted(whenText(t.time))
             }
             Column(horizontalAlignment = Alignment.End) {
-                val sign = when (t.kind) {
-                    TxKind.SPEND -> "−"
-                    TxKind.INCOME -> "+"
-                    else -> ""
-                }
-                Text(sign + Money.format(kotlin.math.abs(t.amount)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
+                // No plus or minus: the colour says whether money came in or went out.
+                Text(Money.format(kotlin.math.abs(t.amount)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
                 if (t.checkAmount) Text("Check amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 else if (t.repeatId != null) Muted("Recurring")
             }
@@ -480,7 +472,7 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
                     val m = ps.move
                     val tx = ps.txId?.let { id -> s.txs.firstOrNull { it.id == id } }
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = ps.done, onCheckedChange = { on ->
+                        RoundCheck(ps.done, { on ->
                             if (on) {
                                 val time = if (ym == YearMonth.now()) now else p.start + (m.day.coerceAtMost(ym.lengthOfMonth()) - 1) * 86_400_000L + 43_200_000L
                                 repo.launchUpdate { st -> l.tick(st, m, time, Repo.newId()) }
@@ -547,140 +539,138 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
  * Where the month's money came from and went, as a flow chart like the prototype: money in on the left, each
  * account it passed through, and spending. Each band's width is its amount. It draws itself in from the left.
  */
+/** One side of the account's Sankey: a name, an amount and a colour. */
+private class FlowNode(val name: String, val amount: Long, val color: Color)
+
+/**
+ * Where money goes, through one account: money in on the left (salary, moves from other accounts), the account in the
+ * middle, and where it went on the right (moves out, spending, and what stayed). Pick the account with the chips.
+ */
 @Composable
 private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
-    val links = repo.ledger.flowLinks(s, ym)
-    val moved = links.filter { it.from.startsWith("acc:") && it.to.startsWith("acc:") }.sumOf { it.amount }
-    val grow = remember(ym) { Animatable(0f) }
-    LaunchedEffect(ym) { grow.animateTo(1f, tween(900)) }
-    val spendColor = LocalMoneyColors.current.out
-    val inColor = MaterialTheme.colorScheme.primary
-    SectionCard(title = "Money moved in ${monthName(ym)}", trailing = { Text(Money.short(moved), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }) {
-        if (links.isEmpty()) { Muted("The chart fills in as money comes in, moves between your accounts and gets spent."); return@SectionCard }
-        val layout = remember(links) { sankeyLayout(links) }
-        fun nameOf(id: String) = when {
-            id == "spend" -> "Spending"
-            id.startsWith("in:") -> id.removePrefix("in:")
-            else -> accountName(s, id.removePrefix("acc:"))
-        }
-        fun colorOf(id: String) = when {
-            id == "spend" -> spendColor
-            id.startsWith("in:") -> inColor
-            else -> parseColor(s.accounts.firstOrNull { it.id == id.removePrefix("acc:") }?.color ?: "#7A7468")
-        }
-        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-        val nameStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-        val valueStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val height = (180 + 28 * (layout.maxStack - 1).coerceAtLeast(0)).coerceAtMost(340).dp
-        Canvas(Modifier.fillMaxWidth().height(height)) {
-            val nodeW = 10.dp.toPx()
-            val gap = 14.dp.toPx()
-            val labelRoom = 86.dp.toPx()
-            val cols = layout.columns.size
-            val colStep = if (cols > 1) (size.width - nodeW - labelRoom) / (cols - 1) else 0f
-            // One scale for every column, so a band keeps its width from start to end.
-            val scale = layout.columns.minOf { col -> (size.height - gap * (col.size - 1)) / col.sumOf { layout.value[it]!! }.toFloat() }
-            val top = mutableMapOf<String, Float>()
-            val x = mutableMapOf<String, Float>()
-            layout.columns.forEachIndexed { ci, col ->
-                var y = 0f
-                col.forEach { id -> top[id] = y; x[id] = ci * colStep; y += layout.value[id]!! * scale + gap }
-            }
-            val outY = top.toMutableMap()
-            val inY = top.toMutableMap()
-            clipRect(right = size.width * grow.value) {
-                // Bands first, so the nodes and words sit on top.
-                layout.links.sortedBy { top[it.to] }.sortedBy { top[it.from] }.forEach { lk ->
-                    val h = lk.amount * scale
-                    val x0 = x[lk.from]!! + nodeW
-                    val x1 = x[lk.to]!!
-                    val y0 = outY[lk.from]!!; outY[lk.from] = y0 + h
-                    val y1 = inY[lk.to]!!; inY[lk.to] = y1 + h
-                    val mid = (x0 + x1) / 2
-                    val path = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(x0, y0)
-                        cubicTo(mid, y0, mid, y1, x1, y1)
-                        lineTo(x1, y1 + h)
-                        cubicTo(mid, y1 + h, mid, y0 + h, x0, y0 + h)
-                        close()
-                    }
-                    drawPath(path, colorOf(lk.to).copy(alpha = 0.22f))
-                }
-                layout.columns.flatten().forEach { id ->
-                    val h = (layout.value[id]!! * scale).coerceAtLeast(2f)
-                    drawRoundRect(colorOf(id), Offset(x[id]!!, top[id]!!), Size(nodeW, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
-                    val name = measurer.measure(nameOf(id), nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = labelRoom.toInt()))
-                    val value = measurer.measure(Money.short(layout.value[id]!!), valueStyle, maxLines = 1)
-                    val lx = x[id]!! + nodeW + 6.dp.toPx()
-                    val ly = top[id]!! + (h - name.size.height - value.size.height) / 2
-                    drawText(name, topLeft = Offset(lx, ly.coerceIn(0f, size.height - name.size.height - value.size.height)))
-                    drawText(value, topLeft = Offset(lx, (ly + name.size.height).coerceIn(name.size.height.toFloat(), size.height - value.size.height)))
-                }
-            }
-        }
-    }
-}
-
-private class Sankey(val columns: List<List<String>>, val value: Map<String, Long>, val links: List<com.thangkieu.purrse.core.FlowLink>) {
-    val maxStack get() = columns.maxOf { it.size }
-}
-
-/** Puts each node in a column: money in first, then each account one step after what feeds it, spending last. */
-private fun sankeyLayout(links: List<com.thangkieu.purrse.core.FlowLink>): Sankey {
-    val nodes = (links.map { it.from } + links.map { it.to }).distinct()
-    val col = nodes.associateWith { if (it.startsWith("in:")) 0 else 1 }.toMutableMap()
-    // Longest path from the left, with a cap so a loop between two accounts can't run forever.
-    repeat(nodes.size) {
-        links.filter { it.to != "spend" }.forEach { lk -> if (col[lk.to]!! < col[lk.from]!! + 1) col[lk.to] = (col[lk.from]!! + 1).coerceAtMost(nodes.size) }
-    }
-    if ("spend" in col) col["spend"] = (links.filter { it.to == "spend" }.maxOf { col[it.from]!! } + 1)
-    // Squash empty columns.
-    val used = col.values.distinct().sorted()
-    val value = nodes.associateWith { id -> maxOf(links.filter { it.to == id }.sumOf { it.amount }, links.filter { it.from == id }.sumOf { it.amount }) }
-    val columns = used.map { c -> col.filterValues { it == c }.keys.sortedByDescending { value[it] } }
-    return Sankey(columns, value, links)
-}
-
-/** The month at a glance: what came in, what went out, and how this month's spending compares by the same day. */
-@Composable
-private fun MonthGlance(repo: Repo, s: Store, ym: YearMonth, modifier: Modifier) {
     val l = repo.ledger
     val p = l.period(ym)
     val inMonth = s.txs.filter { it.time >= p.start && it.time < p.end }
-    val moneyIn = inMonth.filter { it.kind == TxKind.INCOME }.sumOf { it.amount }
+    val accounts = s.accounts.sortedBy { it.order }
+    val busiest = accounts.maxByOrNull { a -> inMonth.count { it.accountId == a.id || it.toAccountId == a.id } }?.id
+    var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val acc = accounts.firstOrNull { it.id == pickedId } ?: accounts.firstOrNull { it.id == busiest }
+    val m = LocalMoneyColors.current
+    SectionCard(title = "Where money goes") {
+        if (acc == null) { Muted("Add an account in Settings to see where its money goes."); return@SectionCard }
+        if (accounts.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(accounts, key = { it.id }) { a ->
+                    FilterChip(selected = a.id == acc.id, onClick = { pickedId = a.id }, label = { Text(a.name) },
+                        leadingIcon = { ItemIcon(a.icon, a.name, parseColor(a.color), 20.dp) })
+                }
+            }
+            Gap(8.dp)
+        }
+        fun accColor(id: String?) = parseColor(s.accounts.firstOrNull { it.id == id }?.color ?: "#7A7468")
+        val left = mutableListOf<FlowNode>()
+        inMonth.filter { it.kind == TxKind.INCOME && it.accountId == acc.id }.groupBy { it.merchant.trim().ifEmpty { "Money in" } }
+            .forEach { (n, list) -> left += FlowNode(n, list.sumOf { it.amount }, m.into) }
+        inMonth.filter { it.kind == TxKind.TRANSFER && it.toAccountId == acc.id && it.accountId != null && it.accountId != acc.id }.groupBy { it.accountId!! }
+            .forEach { (id, list) -> left += FlowNode(accountName(s, id), list.sumOf { it.amount }, accColor(id)) }
+        val right = mutableListOf<FlowNode>()
+        inMonth.filter { it.kind == TxKind.TRANSFER && it.accountId == acc.id && it.toAccountId != null && it.toAccountId != acc.id }.groupBy { it.toAccountId!! }
+            .forEach { (id, list) -> right += FlowNode(accountName(s, id), list.sumOf { it.amount }, accColor(id)) }
+        val spent = inMonth.filter { it.kind == TxKind.SPEND && it.accountId == acc.id }.sumOf { it.amount }
+        val inSum = left.sumOf { it.amount }
+        left.sortByDescending { it.amount }
+        right.sortByDescending { it.amount }
+        if (spent > 0) right += FlowNode("Spending", spent, m.out)
+        val kept = inSum - right.sumOf { it.amount }
+        if (kept > 0) right += FlowNode("Net retained", kept, m.into)
+        if (left.isEmpty() && right.isEmpty()) { Muted("No money went in or out of ${acc.name} in ${monthName(ym)}."); return@SectionCard }
+
+        val grow = remember(ym, acc.id) { Animatable(0f) }
+        LaunchedEffect(ym, acc.id) { grow.animateTo(1f, tween(900)) }
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val nameStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+        val valueStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val midColor = accColor(acc.id)
+        val midStyle = MaterialTheme.typography.titleSmall.copy(color = midColor)
+        val rows = maxOf(left.size, right.size)
+        val height = (200 + 44 * (rows - 3).coerceAtLeast(0)).coerceAtMost(420).dp
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            val nodeW = 10.dp.toPx()
+            val gap = 16.dp.toPx()
+            val leftRoom = 74.dp.toPx()
+            val rightRoom = 92.dp.toPx()
+            val midLabel = 40.dp.toPx()
+            val xL = leftRoom
+            val xR = size.width - rightRoom - nodeW
+            val xM = (xL + xR) / 2
+            val usable = size.height - midLabel
+            val midValue = maxOf(inSum, right.sumOf { it.amount }).coerceAtLeast(1)
+            fun side(list: List<FlowNode>) = if (list.isEmpty()) Float.MAX_VALUE else (usable - gap * (list.size - 1)) / list.sumOf { it.amount }.toFloat()
+            val scale = minOf(side(left), side(right), usable / midValue.toFloat())
+            val midH = midValue * scale
+            val midTop = (usable - midH) / 2
+            fun band(x0: Float, y0: Float, x1: Float, y1: Float, h: Float, c: Color) {
+                val mid = (x0 + x1) / 2
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(x0, y0); cubicTo(mid, y0, mid, y1, x1, y1); lineTo(x1, y1 + h); cubicTo(mid, y1 + h, mid, y0 + h, x0, y0 + h); close()
+                }
+                drawPath(path, c.copy(alpha = 0.35f))
+            }
+            fun label(n: FlowNode, x: Float, yMid: Float, room: Float, alignEnd: Boolean) {
+                val name = measurer.measure(n.name, nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room.toInt()))
+                val value = measurer.measure(Money.short(n.amount), valueStyle, maxLines = 1)
+                val h = name.size.height + value.size.height
+                val y = (yMid - h / 2).coerceIn(0f, size.height - h)
+                drawText(name, topLeft = Offset(if (alignEnd) x - name.size.width else x, y))
+                drawText(value, topLeft = Offset(if (alignEnd) x - value.size.width else x, y + name.size.height))
+            }
+            fun stack(list: List<FlowNode>): List<Float> {
+                val total = list.sumOf { it.amount } * scale + gap * (list.size - 1)
+                var y = (usable - total) / 2
+                return list.map { n -> y.also { y += n.amount * scale + gap } }
+            }
+            val lTops = stack(left)
+            val rTops = stack(right)
+            clipRect(right = size.width * grow.value) {
+                var into = midTop
+                left.forEachIndexed { i, n -> val h = n.amount * scale; band(xL + nodeW, lTops[i], xM, into, h, n.color); into += h }
+                var outOf = midTop
+                right.forEachIndexed { i, n -> val h = n.amount * scale; band(xM + nodeW, outOf, xR, rTops[i], h, n.color); outOf += h }
+                left.forEachIndexed { i, n ->
+                    val h = (n.amount * scale).coerceAtLeast(3f)
+                    drawRoundRect(n.color, Offset(xL, lTops[i]), Size(nodeW, h), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+                    label(n, xL - 6.dp.toPx(), lTops[i] + h / 2, leftRoom - 8.dp.toPx(), true)
+                }
+                right.forEachIndexed { i, n ->
+                    val h = (n.amount * scale).coerceAtLeast(3f)
+                    drawRoundRect(n.color, Offset(xR, rTops[i]), Size(nodeW, h), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+                    label(n, xR + nodeW + 6.dp.toPx(), rTops[i] + h / 2, rightRoom - 8.dp.toPx(), false)
+                }
+                drawRoundRect(midColor, Offset(xM, midTop), Size(nodeW * 1.6f, midH.coerceAtLeast(3f)), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                val mn = measurer.measure(acc.name, midStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = (xR - xL).toInt()))
+                val mv = measurer.measure("${Money.short(inSum)} in", valueStyle, maxLines = 1)
+                val my = (midTop + midH + 6.dp.toPx()).coerceAtMost(size.height - mn.size.height - mv.size.height)
+                drawText(mn, topLeft = Offset(xM + nodeW * 0.8f - mn.size.width / 2, my))
+                drawText(mv, topLeft = Offset(xM + nodeW * 0.8f - mv.size.width / 2, my + mn.size.height))
+            }
+        }
+    }
+}
+
+/** The month as a statement: money in, money out, a line, what's left. A box opens the comparison once last month has data. */
+@Composable
+private fun MonthGlance(repo: Repo, s: Store, ym: YearMonth, modifier: Modifier, onCompare: () -> Unit) {
+    val l = repo.ledger
+    val p = l.period(ym)
+    val moneyIn = s.txs.filter { it.kind == TxKind.INCOME && it.time >= p.start && it.time < p.end }.sumOf { it.amount }
     val spent = l.spent(s, p)
-    val money = LocalMoneyColors.current
-    val today = java.time.LocalDate.now()
-    val day = if (ym == YearMonth.from(today)) today.dayOfMonth else ym.lengthOfMonth()
-    val before = l.spentByDay(s, ym.minusMonths(1), day)
-    val top = l.byCategory(s, p).firstOrNull()
+    val c = monthCompare(repo, s, ym)
     SectionCard(modifier) {
-        Row(Modifier.fillMaxWidth()) {
-            Stat("Money in", Money.short(moneyIn), money.into, Modifier.weight(1f))
-            Stat("Spent", Money.short(spent), money.out, Modifier.weight(1f))
-            Stat("Left", Money.short(moneyIn - spent), if (moneyIn - spent < 0) money.out else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        }
-        if (moneyIn > 0) {
+        Statement(moneyIn, spent)
+        if (c.hasBefore) {
             Gap(10.dp)
-            ProgressLine(spent.toFloat() / moneyIn, over = spent > moneyIn)
-            Gap(4.dp)
-            Muted("${(spent * 100 / moneyIn)}% of the money in is spent")
+            CompareBox(c, onCompare)
         }
-        Gap(10.dp)
-        val diff = spent - before
-        val last = monthName(ym.minusMonths(1))
-        Text(
-            when {
-                before == 0L && spent == 0L -> "Nothing spent yet this month."
-                before == 0L -> "Nothing was spent in $last by day $day."
-                diff > 0 -> "${Money.short(diff)} more than by day $day of $last"
-                diff < 0 -> "${Money.short(-diff)} less than by day $day of $last"
-                else -> "Same as by day $day of $last"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (diff > 0 && before > 0) money.out else if (diff < 0) money.into else MaterialTheme.colorScheme.onSurface,
-        )
-        if (top != null && spent > 0) Muted("Most on ${top.first?.name ?: "no category"}: ${Money.short(top.second)}, ${top.second * 100 / spent}% of spending")
     }
 }
 

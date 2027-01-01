@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 
 // Purrse's warm paper look. The accent is the user's pick in Settings; everything on it is white.
 private val Teal = Color(0xFF0F766E)
@@ -92,6 +93,34 @@ private fun darkScheme(accent: Color) = darkColorScheme(
     outlineVariant = Color(0xFF3F3B36),
 )
 
+/**
+ * Purrse's own sizes, taken from the prototype, in place of Material's defaults: smaller titles,
+ * 15 sp body text and 13 sp secondary lines, so the screens look like the design.
+ */
+private fun ts(size: Int, weight: androidx.compose.ui.text.font.FontWeight, line: Int, spacing: Float = 0f) = androidx.compose.ui.text.TextStyle(
+    fontSize = size.sp, fontWeight = weight, lineHeight = line.sp, letterSpacing = spacing.sp,
+)
+
+private val W4 = androidx.compose.ui.text.font.FontWeight.Normal
+private val W5 = androidx.compose.ui.text.font.FontWeight.Medium
+private val W6 = androidx.compose.ui.text.font.FontWeight.SemiBold
+
+val PurrseType = androidx.compose.material3.Typography(
+    displaySmall = ts(32, W6, 40),
+    headlineLarge = ts(30, W6, 36),
+    headlineMedium = ts(28, W6, 34),
+    headlineSmall = ts(24, W6, 30),
+    titleLarge = ts(20, W6, 26),
+    titleMedium = ts(16, W6, 22),
+    titleSmall = ts(14, W6, 20),
+    bodyLarge = ts(15, W4, 21),
+    bodyMedium = ts(14, W4, 20),
+    bodySmall = ts(13, W4, 18),
+    labelLarge = ts(14, W6, 20),
+    labelMedium = ts(12, W5, 16),
+    labelSmall = ts(11, W5, 14),
+)
+
 /** [theme] is "light", "dark" or "system", and [accent] a hex colour, both from Settings. */
 @Composable
 fun PurrseTheme(theme: String = "light", accent: String = "#0F766E", content: @Composable () -> Unit) {
@@ -106,6 +135,7 @@ fun PurrseTheme(theme: String = "light", accent: String = "#0F766E", content: @C
         MaterialExpressiveTheme(
             colorScheme = if (dark) darkScheme(a) else lightScheme(a),
             motionScheme = MotionScheme.expressive(),
+            typography = PurrseType,
             content = content,
         )
     }

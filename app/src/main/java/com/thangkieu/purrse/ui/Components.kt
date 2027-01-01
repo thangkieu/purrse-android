@@ -233,6 +233,14 @@ data class Pick<T>(val value: T, val label: String, val icon: String? = null, va
 @Composable
 fun FullScreen(title: String, onClose: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // The page's own window gets status bar icons that match its background.
+        val dv = androidx.compose.ui.platform.LocalView.current
+        val dark = LocalIsDark.current
+        androidx.compose.runtime.SideEffect {
+            (dv.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                androidx.core.view.WindowCompat.getInsetsController(w, dv).isAppearanceLightStatusBars = !dark
+            }
+        }
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -260,7 +268,7 @@ private fun <T> PickRow(p: Pick<T>, selected: Boolean, multi: Boolean, onClick: 
             Text(p.label, style = MaterialTheme.typography.bodyLarge)
             p.sub?.let { Muted(it) }
         }
-        if (multi) Checkbox(checked = selected, onCheckedChange = { onClick() })
+        if (multi) RoundCheck(selected, { onClick() })
         else if (selected) Icon(Icons.Filled.Check, "Chosen", tint = MaterialTheme.colorScheme.primary)
     }
 }
@@ -429,8 +437,8 @@ fun Label(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Muted(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

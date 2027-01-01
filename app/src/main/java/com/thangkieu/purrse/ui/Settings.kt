@@ -205,10 +205,11 @@ fun Credit() {
 
 @Composable
 fun AccountsSettings(repo: Repo, s: Store, nav: Nav) {
+    var deletingAcc by remember { mutableStateOf<com.thangkieu.purrse.core.Account?>(null) }
     InnerScreen("Accounts and cards", nav, fab = { AddFab("Add account") { nav.push(Screen.AccountEdit(null)) } }) {
         if (s.accounts.isEmpty()) Muted("No accounts yet. Add each bank account, credit card, cash and investment account you want to follow.")
         else Muted("To change the order, tap Arrange on the Accounts tab.")
-        s.accounts.sortedBy { it.order }.forEach { a ->
+        s.accounts.sortedBy { it.order }.forEach { a -> key(a.id) { SwipeToDelete({ deletingAcc = a }, RoundedCornerShape(24.dp)) {
             SectionCard {
                 Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.AccountEdit(a.id)) }, verticalAlignment = Alignment.CenterVertically) {
                     ItemIcon(a.icon, a.name, parseColor(a.color))
@@ -221,7 +222,12 @@ fun AccountsSettings(repo: Repo, s: Store, nav: Nav) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                 }
             }
-        }
+        } } }
+    }
+    deletingAcc?.let { a ->
+        ConfirmDelete("Delete ${a.name}?", "Its transactions are deleted too, and moves to or from it lose that side.", onYes = {
+            repo.launchUpdate { repo.ledger.deleteAccount(it, a.id) }; deletingAcc = null
+        }, onNo = { deletingAcc = null })
     }
 }
 
@@ -402,13 +408,20 @@ fun RepeatsScreen(repo: Repo, s: Store, nav: Nav) {
     val now = System.currentTimeMillis()
     val monthly = s.repeats.filter { it.frequency == Frequency.MONTHLY }.sumOf { it.amount }
     val yearly = s.repeats.filter { it.frequency == Frequency.YEARLY }.sumOf { it.amount }
+    var deletingR by remember { mutableStateOf<Repeat?>(null) }
+    deletingR?.let { r ->
+        ConfirmDelete("Delete ${r.name}?", "It stops being added. Payments already added stay.", onYes = {
+            repo.launchUpdate { st -> st.copy(repeats = st.repeats.filter { it.id != r.id }) }; deletingR = null
+        }, onNo = { deletingR = null })
+    }
     InnerScreen("Recurring", nav, fab = { AddFab("Add recurring") { nav.push(Screen.RepeatEdit(null)) } }) {
         Muted("Monthly or yearly. Set up once. On the day, Purrse adds it and lets you know. A bank alert for the same payment is merged into it.")
         if (s.repeats.isNotEmpty()) SectionCard(title = "${Money.short(monthly)}/mo · ${Money.short(yearly)}/yr") {
             s.repeats.sortedBy { repo.ledger.nextDue(it, now) }.forEachIndexed { i, r ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val rc = s.categories.firstOrNull { it.id == r.categoryId }
-                Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.RepeatEdit(r.id)) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                key(r.id) { SwipeToDelete({ deletingR = r }, RoundedCornerShape(12.dp)) {
+                Row(Modifier.fillMaxWidth().background(cardColor()).clickable { nav.push(Screen.RepeatEdit(r.id)) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     ItemIcon(rc?.icon, r.name, parseColor(rc?.color ?: "#7A7468"), 32.dp)
                     HGap()
                     Column(Modifier.weight(1f)) {
@@ -418,6 +431,7 @@ fun RepeatsScreen(repo: Repo, s: Store, nav: Nav) {
                     }
                     Text(Money.format(r.amount), fontWeight = FontWeight.Medium)
                 }
+                } }
             }
         }
     }
@@ -483,13 +497,15 @@ fun PlanScreen(repo: Repo, s: Store, nav: Nav) {
             if (s.plan.isEmpty()) Muted("Nothing planned yet.")
             s.plan.sortedBy { it.day }.forEachIndexed { i, m ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().clickable { editing = m }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                key(m.id) { SwipeToDelete({ repo.launchUpdate { st -> st.copy(plan = st.plan.filter { it.id != m.id }) } }, RoundedCornerShape(12.dp)) {
+                Row(Modifier.fillMaxWidth().background(cardColor()).clickable { editing = m }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${m.fromId?.let { accountName(s, it) } ?: m.label.ifEmpty { "Salary" }} → ${accountName(s, m.toId)}")
                         Muted("Around the ${ordinal(m.day)}")
                     }
                     Text(Money.short(m.amount), fontWeight = FontWeight.Medium)
                 }
+                } }
             }
         }
     }
@@ -546,13 +562,15 @@ fun GoalsScreen(repo: Repo, s: Store, nav: Nav) {
             if (s.goals.isEmpty()) Muted("No goals yet.")
             s.goals.forEachIndexed { i, g ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().clickable { editing = g }.padding(vertical = 10.dp)) {
+                key(g.id) { SwipeToDelete({ repo.launchUpdate { st -> st.copy(goals = st.goals.filter { it.id != g.id }) } }, RoundedCornerShape(12.dp)) {
+                Row(Modifier.fillMaxWidth().background(cardColor()).clickable { editing = g }.padding(vertical = 10.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(g.name)
                         Muted("${accountName(s, g.accountId)} · ${if (g.kind == GoalKind.YEARLY_CAP) "each year" else "each month"}")
                     }
                     Text(Money.short(g.amount), fontWeight = FontWeight.Medium)
                 }
+                } }
             }
         }
     }
@@ -620,7 +638,7 @@ fun AlertsSettings(repo: Repo, s: Store, nav: Nav) {
         }
         SectionCard(title = "Purrse's own notifications") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Alerts to check"); Muted("When an alert arrives that Purrse can't read yet, or from an app you haven't picked") }
+                Column(Modifier.weight(1f)) { Text("Alerts to check"); Muted("When an alert from a picked bank app arrives that Purrse can't read yet") }
                 Switch(s.settings.notifyAlerts, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(notifyAlerts = v)) } })
             }
             Gap(8.dp)
@@ -663,9 +681,10 @@ fun BankAppsScreen(repo: Repo, s: Store, nav: Nav) {
     val all = (installed ?: emptyList()).toMutableList().apply {
         (s.settings.alertApps + s.settings.seenApps.keys).distinct().forEach { pkg -> if (none { it.first == pkg }) add(pkg to (s.settings.seenApps[pkg] ?: pkg)) }
     }
-    val seen = s.settings.seenApps.keys
+    // Picked apps come first, in the order they had when the screen opened, so rows don't jump while you tick.
+    val pickedAtOpen = remember { s.settings.alertApps.toSet() }
     val shown = all.filter { query.isBlank() || it.second.contains(query, true) || it.first.contains(query, true) }
-        .sortedWith(compareByDescending<Pair<String, String>> { it.first in s.settings.alertApps }.thenByDescending { it.first in seen }.thenBy { it.second.lowercase() })
+        .sortedWith(compareByDescending<Pair<String, String>> { it.first in pickedAtOpen }.thenBy { it.second.lowercase() })
     Scaffold(topBar = { BackBar("Bank apps", nav) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             item {
@@ -678,14 +697,16 @@ fun BankAppsScreen(repo: Repo, s: Store, nav: Nav) {
             items(shown, key = { it.first }) { (pkg, label) ->
                 val on = pkg in s.settings.alertApps
                 Row(
-                    Modifier.fillMaxWidth().animateItem().clickable { setApp(repo, pkg, label, !on) }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { setApp(repo, pkg, label, !on) }.padding(vertical = 6.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = on, onCheckedChange = { setApp(repo, pkg, label, it) })
+                    AppIcon(pkg, label, 40.dp)
+                    HGap()
                     Column(Modifier.weight(1f)) {
-                        Text(label)
-                        Muted(if (pkg in seen) "Sent a notification with an amount" else pkg)
+                        Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Muted(pkg, maxLines = 1)
                     }
+                    RoundCheck(on, null)
                 }
             }
         }
@@ -737,25 +758,16 @@ fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
         }
     }
     InnerScreen("Notification parsers", nav, actions = {
-        TextButton(onClick = { import.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
-        if (s.patterns.isNotEmpty()) TextButton(onClick = { export.launch("purrse-parsers.json") }) { Text("Export") }
+        MoreMenu(listOfNotNull(
+            "Import parsers" to { import.launch(arrayOf("application/json", "*/*")) },
+            if (s.patterns.isNotEmpty()) "Export parsers" to { export.launch("purrse-parsers.json") } else null,
+        ))
     }) {
-        Muted("A parser tells Purrse how to read one bank's notification. You teach one from an alert it couldn't read. Tap one to change what it picks up, its account or its category.")
+        Muted("A parser tells Purrse how to read one bank's notification. Tap one to change what it picks up, its account or its category. Swipe left to delete.")
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         if (s.patterns.isEmpty()) Muted("None yet. Teach one from Alerts to check, or import a file of parsers.")
         s.patterns.forEach { p ->
-            val cat = s.categories.firstOrNull { it.id == p.categoryId }
-            Surface(onClick = { nav.push(Screen.Teach(null, p.id)) }, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${s.settings.seenApps[p.app] ?: if (p.app.isEmpty()) "Any app" else p.app} · ${directionText(p.direction)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { deleting = p }) { Icon(Icons.Filled.Delete, "Delete") }
-                    }
-                    Text(p.example, style = MaterialTheme.typography.bodySmall)
-                    Gap(4.dp)
-                    Muted(listOfNotNull(p.accountId?.let { "Counted under ${accountName(s, it)}" }, cat?.let { "Always ${it.name}" }).joinToString(" · ").ifEmpty { "Account from card digits · category from the shop" })
-                }
-            }
+            key(p.id) { SwipeToDelete({ deleting = p }) { ParserCard(s, p) { nav.push(Screen.Teach(null, p.id)) } } }
         }
     }
     deleting?.let { p ->

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.thangkieu.purrse.data.Demo
 import com.thangkieu.purrse.data.Repeats
 import com.thangkieu.purrse.ui.PurrseApp
 import com.thangkieu.purrse.ui.PurrseTheme
@@ -22,6 +23,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         openTx.value = target(intent)
+        // Sample data for the test phone in the GitHub build. It only fills a fresh install with nothing saved.
+        if (intent.getBooleanExtra(DEMO, false)) {
+            lifecycleScope.launch { com.thangkieu.purrse.data.Repo.get(this@MainActivity).update { if (Demo.canFill(it)) Demo.fill(it) else it } }
+        }
         setContent {
             val s by com.thangkieu.purrse.data.Repo.get(this).store.collectAsStateWithLifecycle()
             PurrseTheme(s.settings.theme, s.settings.accent) {
@@ -58,5 +63,6 @@ class MainActivity : ComponentActivity() {
         const val OPEN_INBOX = "inbox"
         /** Stands for "open Alerts to check" in place of a transaction id. */
         const val INBOX = "\u0000inbox"
+        const val DEMO = "purrse.demo"
     }
 }

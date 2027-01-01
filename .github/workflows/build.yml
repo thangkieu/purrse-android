@@ -83,7 +83,7 @@ jobs:
             adb shell am start -W -n com.thangkieu.purrse/.MainActivity
             sleep 6
             adb exec-out screencap -p > setup.png
-            bash scripts/smoke-setup.sh
+            bash scripts/screenshots.sh || true
             adb shell monkey -p com.thangkieu.purrse --pct-syskeys 0 --throttle 150 -s 7 -v 800 > monkey.txt 2>&1 || true
             sleep 3
             adb shell am start -W -n com.thangkieu.purrse/.MainActivity
@@ -94,6 +94,17 @@ jobs:
             if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 40 "FATAL EXCEPTION" logcat.txt | head -80; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi
             if grep -q "ANR in com.thangkieu.purrse" logcat.txt; then echo "Purrse stopped responding"; exit 1; fi
             echo "No crashes"
+      - name: Save screenshots to the screenshots branch
+        if: always() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          cp setup.png after.png shots/ 2>/dev/null || true
+          cd shots
+          git init -q && git checkout -q -b screenshots
+          git add . && git -c user.name="purrse-ci" -c user.email="ci@users.noreply.github.com" commit -qm "Screenshots of build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" screenshots
       - name: Upload smoke results
         if: always()
         uses: actions/upload-artifact@v4
@@ -105,6 +116,7 @@ jobs:
             setup.png
             main.png
             after.png
+            shots/
 
   release:
     # The newest build of main on the Releases page, under the rolling "latest" tag, as purrse.apk.

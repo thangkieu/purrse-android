@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thangkieu.purrse.R
 import com.thangkieu.purrse.core.Money
@@ -121,6 +122,10 @@ sealed interface Screen {
     data object Patterns : Screen
     data object Data : Screen
     data object Covers : Screen
+    data class AccountDetail(val id: String) : Screen
+    /** Spending by category in a month, as "2027-01". */
+    data class CategorySpend(val ym: String) : Screen
+    data class CategoryTxs(val catId: String?, val ym: String) : Screen
 }
 
 class Nav(val push: (Screen) -> Unit, val back: () -> Unit)
@@ -129,7 +134,8 @@ class Nav(val push: (Screen) -> Unit, val back: () -> Unit)
 sealed interface Sheet {
     data class TxDetail(val id: String) : Sheet
     data object Add : Sheet
-    data class AccountDetail(val id: String) : Sheet
+    /** This month against the same days last month. */
+    data class Compare(val ym: String) : Sheet
 }
 
 @Composable
@@ -139,9 +145,17 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
     val s by repo.store.collectAsStateWithLifecycle()
     val holder = rememberSaveableStateHolder()
     val stack = remember { mutableStateListOf<Screen>(Screen.Main) }
+    // Pages slide in from the right when opened, and back out to the right when closed.
+    val forward = remember { mutableStateOf(true) }
     val nav = remember {
-        Nav(push = { stack.add(it) }, back = { if (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex).toString()) })
+        Nav(
+            push = { forward.value = true; stack.add(it) },
+            back = { if (stack.size > 1) { forward.value = false; holder.removeState(stack.removeAt(stack.lastIndex).toString()) } },
+        )
     }
+    val appSnack = remember { SnackbarHostState() }
+    val appScope = rememberCoroutineScope()
+    val appToast: (String) -> Unit = { msg -> appScope.launch { appSnack.showSnackbar(msg) } }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     LaunchedEffect(openTx) {
@@ -171,11 +185,14 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
 
     BackHandler(enabled = stack.size > 1) { nav.back() }
 
-    val enter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val exit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val openTxSheet: (String) -> Unit = { sheet = Sheet.TxDetail(it) }
+    Box(Modifier.fillMaxSize()) {
     AnimatedContent(
         targetState = stack.last(),
-        transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) },
+        transitionSpec = {
+            if (forward.value) (slideInHorizontally(tween(300)) { it } togetherWith (slideOutHorizontally(tween(300)) { -it / 4 } + fadeOut(tween(300))))
+            else ((slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(300))) togetherWith slideOutHorizontally(tween(300)) { it })
+        },
         label = "screen",
     ) { screen ->
         // Each screen keeps its own scroll position and fields while a screen on top of it is open.
@@ -198,8 +215,20 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
                 Screen.Patterns -> PatternsScreen(repo, s, nav)
                 Screen.Data -> DataScreen(repo, s, nav)
                 Screen.Covers -> CoversPage(nav)
+                is Screen.AccountDetail -> AccountDetailScreen(repo, s, screen.id, nav, appToast, openTxSheet)
+                is Screen.CategorySpend -> CategorySpendScreen(repo, s, screen.ym, nav)
+                is Screen.CategoryTxs -> CategoryTxsScreen(repo, s, screen.catId, screen.ym, nav, openTxSheet)
             }
         }
+    }
+    SnackbarHost(appSnack, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
+    }
+
+    when (val sh = sheet) {
+        null -> {}
+        is Sheet.TxDetail -> TxSheet(repo, s, sh.id, appToast) { sheet = null }
+        Sheet.Add -> AddSheet(repo, s, appToast) { sheet = null }
+        is Sheet.Compare -> CompareSheet(monthCompare(repo, s, YearMonth.parse(sh.ym))) { sheet = null }
     }
 }
 
@@ -255,17 +284,18 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
                 )
                 item(Tab.ACCOUNTS, Icons.Filled.AccountBox)
                 item(Tab.TRANSACTIONS, Icons.AutoMirrored.Filled.List)
-                NavigationBarItem(
-                    selected = false, onClick = { setSheet(Sheet.Add) },
-                    icon = {
-                        Box(Modifier.size(52.dp, 40.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Add, "Add", tint = MaterialTheme.colorScheme.onPrimary)
-                        }
-                    },
-                )
                 item(Tab.FLOW, Icons.Filled.Share)
                 item(Tab.SETTINGS, Icons.Filled.Settings)
             }
+        },
+        // Add floats over the list, icon only, so the bar keeps four roomy tabs.
+        floatingActionButton = {
+            androidx.compose.material3.FloatingActionButton(
+                onClick = { setSheet(Sheet.Add) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(18.dp),
+            ) { Icon(Icons.Filled.Add, "Add a transaction") }
         },
         snackbarHost = { SnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -301,20 +331,13 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
                     val mod = Modifier.fillMaxSize()
                     when (t) {
                         Tab.ACCOUNTS -> AccountsTab(repo, s, ym, nav, setSheet, mod)
-                        Tab.TRANSACTIONS -> SpendingTab(repo, s, ym, setSheet, mod)
+                        Tab.TRANSACTIONS -> SpendingTab(repo, s, ym, nav, setSheet, toast, mod)
                         Tab.FLOW -> FlowsTab(repo, s, ym, setSheet, toast, mod)
                         Tab.SETTINGS -> SettingsList(repo, s, nav, mod)
                     }
                 }
             }
         }
-    }
-
-    when (sheet) {
-        null -> {}
-        is Sheet.TxDetail -> TxSheet(repo, s, sheet.id, toast) { setSheet(null) }
-        Sheet.Add -> AddSheet(repo, s, toast) { setSheet(null) }
-        is Sheet.AccountDetail -> AccountSheet(repo, s, sheet.id, nav, toast, { setSheet(Sheet.TxDetail(it)) }) { setSheet(null) }
     }
 }
 
@@ -377,15 +400,15 @@ private fun CoverHeader(
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0xFF00201C).copy(alpha = tint * 0.75f)))))
             if (state.style.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = state.style.dim)))
         }
-        // Folded: a solid accent bar fades in behind the words.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((progress - 0.55f) / 0.35f).coerceIn(0f, 1f) }.background(accent))
+        // Folded: the cover stays behind the slim bar, under a darker tint so the words stay readable.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((progress - 0.4f) / 0.5f).coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = 0.35f)))
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.app_icon), "Purrse", Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
-                HGap(10.dp)
-                Column(Modifier.weight(1f)) {
-                    Text("Purrse", color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    if (progress > 0.6f) Text("$label · $value", color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Column(Modifier.weight(1f).graphicsLayer { alpha = ((progress - 0.55f) / 0.35f).coerceIn(0f, 1f) }) {
+                    if (progress > 0.5f) {
+                        Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(value, color = white, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
                 IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = white) }
                 IconButton(onClick = onInbox) {
