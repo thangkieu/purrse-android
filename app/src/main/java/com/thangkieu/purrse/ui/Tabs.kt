@@ -2,6 +2,8 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -485,7 +487,8 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
                     val m = ps.move
                     val tx = ps.txId?.let { id -> s.txs.firstOrNull { it.id == id } }
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoundCheck(ps.done, { on ->
+                        // The box lines up with the card's left edge, like the title; its tap area still reaches past it.
+                        Box(Modifier.width(36.dp)) { RoundCheck(ps.done, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).offset(x = (-13).dp), onChange = { on ->
                             if (on) {
                                 val time = if (ym == YearMonth.now()) now else p.start + (m.day.coerceAtMost(ym.lengthOfMonth()) - 1) * 86_400_000L + 43_200_000L
                                 repo.launchUpdate { st -> l.tick(st, m, time, Repo.newId()) }
@@ -494,7 +497,7 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
                                 repo.launchUpdate { st -> l.untick(st, ps.txId) }
                                 toast("Unticked")
                             }
-                        })
+                        }) }
                         Column(Modifier.weight(1f)) {
                             Text("${m.fromId?.let { accountName(s, it) } ?: m.label.ifEmpty { "Salary" }} → ${accountName(s, m.toId)}", style = MaterialTheme.typography.bodyLarge)
                             Muted(
@@ -702,3 +705,4 @@ fun ordinal(d: Int): String = d.toString() + when {
     d % 10 == 3 -> "rd"
     else -> "th"
 }
+
