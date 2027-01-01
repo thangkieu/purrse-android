@@ -364,7 +364,7 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
 }
 
 @Composable
-fun TxRow(s: Store, t: Tx, onClick: () -> Unit) {
+fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
     val cat = s.categories.firstOrNull { it.id == t.categoryId }
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -382,8 +382,10 @@ fun TxRow(s: Store, t: Tx, onClick: () -> Unit) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 // No plus or minus: the colour says whether money came in or went out.
-                val cur = s.accounts.firstOrNull { it.id == t.accountId }?.currency ?: com.thangkieu.purrse.core.Currencies.SGD
-                Text(Money.format(kotlin.math.abs(t.amount), cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
+                // On the receiving account's own page, a move shows what arrived, in that account's currency.
+                val arriving = viewing != null && t.kind == TxKind.TRANSFER && t.toAccountId == viewing
+                val cur = s.accounts.firstOrNull { it.id == (if (arriving) t.toAccountId else t.accountId) }?.currency ?: com.thangkieu.purrse.core.Currencies.SGD
+                Text(Money.format(kotlin.math.abs(if (arriving) t.toAmount ?: t.amount else t.amount), cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
                 if (t.checkAmount) Text("Check amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 else if (t.repeatId != null) Muted("Recurring")
             }

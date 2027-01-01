@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -386,8 +387,10 @@ private fun CoverHeader(
     val parallax = with(density) { (folded / 2f).coerceAtMost((fullH - height).toPx().coerceAtLeast(0f)) }
     val accent = MaterialTheme.colorScheme.primary
     Box(Modifier.fillMaxWidth().height(height).clipToBounds().background(Color(0xFF00201C))) {
+        // The picture keeps its full height even while the bar is folded, so it still fills the slim bar.
+        // A plain height() would be squeezed to the folded bar's height and leave a dark band under the status bar.
         Box(
-            Modifier.fillMaxWidth().height(fullH).graphicsLayer { translationY = -parallax }
+            Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).height(fullH).graphicsLayer { translationY = -parallax }
                 .coverTouch(
                     tapLabel = "Next cover",
                     onTap = if (progress < 0.4f) ({

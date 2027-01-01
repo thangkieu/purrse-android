@@ -388,7 +388,7 @@ fun AccountDetailScreen(repo: Repo, s: Store, id: String, nav: Nav, toast: (Stri
             item { Text("Latest here", style = MaterialTheme.typography.titleMedium) }
             val latest = s.txs.filter { it.accountId == a.id || it.toAccountId == a.id }.sortedByDescending { it.time }.take(20)
             if (latest.isEmpty()) item { Muted("Nothing yet.") }
-            items(latest, key = { it.id }) { t -> TxRow(s, t) { openTx(t.id) } }
+            items(latest, key = { it.id }) { t -> TxRow(s, t, viewing = a.id) { openTx(t.id) } }
             item {
                 OutlinedButton(onClick = { setting = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Set balance") }
             }
