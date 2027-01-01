@@ -770,8 +770,8 @@ fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
     }
     InnerScreen("Notification parsers", nav, actions = {
         MoreMenu(listOfNotNull(
-            "Import parsers" to { import.launch(arrayOf("application/json", "*/*")) },
-            if (s.patterns.isNotEmpty()) "Export parsers" to { export.launch("purrse-parsers.json") } else null,
+            MenuItem("Import from a file", LineIcons.Download) { import.launch(arrayOf("application/json", "*/*")) },
+            if (s.patterns.isNotEmpty()) MenuItem("Export to a file", LineIcons.Upload) { export.launch("purrse-parsers.json") } else null,
         ))
     }) {
         Muted("A parser tells Purrse how to read one bank's notification. Tap one to change what it picks up, its account or its category. Swipe left to delete.")

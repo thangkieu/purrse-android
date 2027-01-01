@@ -152,15 +152,31 @@ fun ConfirmDelete(title: String, text: String, onYes: () -> Unit, onNo: () -> Un
 
 /** The ⋮ button with its menu. */
 @Composable
-fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
+fun MoreMenu(items: List<MenuItem>) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More") }
-        DropdownMenu(open, { open = false }) {
-            items.forEach { (label, act) -> DropdownMenuItem(text = { Text(label) }, onClick = { open = false; act() }) }
+        DropdownMenu(
+            open, { open = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Color.White,
+            tonalElevation = 0.dp,
+            shadowElevation = 10.dp,
+        ) {
+            items.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(item.label, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF1F1D1A)) },
+                    leadingIcon = item.icon?.let { { Icon(it, null, Modifier.size(22.dp), tint = Color(0xFF1F1D1A)) } },
+                    onClick = { open = false; item.onClick() },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }
+
+/** One row of a ⋮ menu: its words, the line icon beside them and what it does. */
+class MenuItem(val label: String, val icon: ImageVector? = null, val onClick: () -> Unit)
 
 /** Money in, money out, a line, and what is left, in the same size. No signs: green is in, red is out. */
 @Composable
@@ -299,32 +315,56 @@ fun Bar(fraction: Float, color: Color) {
 
 // ---------------- Spending by category, full screen ----------------
 
-/** Every category with its amount, share and a bar. Tapping one shows its transactions. */
+/** Like the design: the pie with the month's total inside, then one card of categories, each with its share and a bar. */
 @Composable
 fun CategorySpendScreen(repo: Repo, s: Store, ymText: String, nav: Nav) {
     val ym = YearMonth.parse(ymText)
     val byCat = repo.ledger.byCategory(s, repo.ledger.period(ym))
     val total = byCat.sumOf { it.second }.coerceAtLeast(1)
     val max = byCat.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    Scaffold(topBar = { BackBar("Spending in ${monthName(ym)}", nav) }) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text(Money.format(byCat.sumOf { it.second }), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = LocalMoneyColors.current.out) }
+    val out = LocalMoneyColors.current.out
+    Scaffold(topBar = { BackBar("Spending by category", nav) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(210.dp)) {
+                        val stroke = 34.dp.toPx()
+                        val inset = stroke / 2
+                        val arc = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                        var start = -90f
+                        byCat.forEach { (c, v) ->
+                            val sweep = v.toFloat() / total * 360f
+                            drawArc(parseColor(c?.color ?: "#8C8577"), start, (sweep - 1.5f).coerceAtLeast(0.5f), false,
+                                androidx.compose.ui.geometry.Offset(inset, inset), arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                            start += sweep
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Muted(monthName(ym))
+                        Text(Money.format(byCat.sumOf { it.second }), style = MaterialTheme.typography.titleLarge, color = out)
+                    }
+                }
+            }
             if (byCat.isEmpty()) item { Muted("Nothing spent in ${monthName(ym)} yet.") }
-            items(byCat, key = { it.first?.id ?: "none" }) { (c, v) ->
-                val color = parseColor(c?.color ?: "#8C8577")
-                Surface(onClick = { nav.push(Screen.CategoryTxs(c?.id, ymText)) }, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ItemIcon(c?.icon, c?.name ?: "?", color)
-                        HGap()
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(c?.name ?: "No category", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                Text(Money.format(v), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            else item {
+                Surface(shape = RoundedCornerShape(24.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        byCat.forEach { (c, v) ->
+                            val color = parseColor(c?.color ?: "#8C8577")
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { nav.push(Screen.CategoryTxs(c?.id, ymText)) }.padding(vertical = 10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ItemIcon(c?.icon, c?.name ?: "?", color, 40.dp)
+                                    HGap()
+                                    Column(Modifier.weight(1f)) {
+                                        Text(c?.name ?: "No category", style = MaterialTheme.typography.bodyLarge)
+                                        Muted("${v * 100 / total}% of spending")
+                                    }
+                                    Text(Money.format(v), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = out)
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Gap(8.dp)
+                                Bar(v.toFloat() / max, color)
                             }
-                            Gap(6.dp)
-                            Bar(v.toFloat() / max, color)
-                            Gap(4.dp)
-                            Muted("${v * 100 / total}% of spending")
                         }
                     }
                 }
@@ -359,7 +399,7 @@ fun AccountDetailScreen(repo: Repo, s: Store, id: String, nav: Nav, toast: (Stri
     var setting by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         BackBar(a.name, nav) {
-            MoreMenu(listOf("Edit account" to { nav.push(Screen.AccountEdit(a.id)) }, "Set balance" to { setting = true }))
+            MoreMenu(listOf(MenuItem("Edit account", LineIcons.Pencil) { nav.push(Screen.AccountEdit(a.id)) }, MenuItem("Set balance", LineIcons.Wallet) { setting = true }))
         }
     }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -453,29 +493,36 @@ fun AppIcon(pkg: String, label: String, size: Dp = 40.dp) {
 
 // ---------------- Parsers ----------------
 
-/** The example alert with the taught words marked: amount in the accent, shop in orange, card digits in grey. */
+/**
+ * The example alert with the picked-out words as filled tags: amount in the accent, shop in orange, card digits in grey.
+ * Parsers taught before tags were saved have no word positions, so the amount and card digits are found in the text.
+ */
 @Composable
 fun taggedExample(p: Pattern): AnnotatedString {
-    val tokens = Regex("""\S+""").findAll(p.example).toList()
     val accent = MaterialTheme.colorScheme.primary
     val shop = Color(0xFFB4461F)
-    val card = MaterialTheme.colorScheme.onSurfaceVariant
-    fun inSpan(i: Int, span: List<Int>?) = span != null && span.size == 2 && i >= span[0] && i <= span[1]
+    val card = Color(0xFF5E5A52)
+    val text = p.example
+    val tokens = Regex("""\S+""").findAll(text).toList()
+    fun span(l: List<Int>?): IntRange? {
+        if (l == null || l.size != 2 || l[0] !in tokens.indices || l[1] !in tokens.indices) return null
+        return tokens[l[0]].range.first..tokens[l[1]].range.last
+    }
+    val marks = mutableListOf<Pair<IntRange, Color>>()
+    span(p.amountSpan)?.let { marks.add(it to accent) }
+    span(p.shopSpan)?.let { marks.add(it to shop) }
+    span(p.cardSpan)?.let { marks.add(it to card) }
+    if (p.amountSpan == null) Regex("""(?:SGD|S\$|USD|US\$|MYR|RM|VND|JPY|TWD|NT\$|CNY|RMB)\s?[\d,]+(?:\.\d{1,2})?""").find(text)?.let { marks.add(it.range to accent) }
+    if (p.cardSpan == null) Regex("""(?i)(?:ending|a/c|acct?|card)\D{0,12}(\d{4})\b""").find(text)?.groups?.get(1)?.range?.let { marks.add(it to card) }
+    val sorted = marks.sortedBy { it.first.first }.fold(mutableListOf<Pair<IntRange, Color>>()) { acc, m -> if (acc.isEmpty() || m.first.first > acc.last().first.last) acc.add(m); acc }
     return buildAnnotatedString {
         var at = 0
-        tokens.forEachIndexed { i, m ->
-            append(p.example.substring(at, m.range.first))
-            val color = when {
-                inSpan(i, p.amountSpan) -> accent
-                inSpan(i, p.shopSpan) -> shop
-                inSpan(i, p.cardSpan) -> card
-                else -> null
-            }
-            if (color != null) withStyle(SpanStyle(color = color, background = color.copy(alpha = 0.14f), fontWeight = FontWeight.SemiBold)) { append(m.value) }
-            else append(m.value)
-            at = m.range.last + 1
+        sorted.forEach { (r, c) ->
+            append(text.substring(at, r.first))
+            withStyle(SpanStyle(color = Color.White, background = c, fontWeight = FontWeight.Medium)) { append("\u00A0" + text.substring(r.first, r.last + 1) + "\u00A0") }
+            at = r.last + 1
         }
-        if (at < p.example.length) append(p.example.substring(at))
+        if (at < text.length) append(text.substring(at))
     }
 }
 
@@ -490,12 +537,13 @@ fun ParserCard(s: Store, p: Pattern, onClick: () -> Unit) {
                 if (p.app.isEmpty()) ItemIcon(null, "Any", MaterialTheme.colorScheme.primary, 36.dp) else AppIcon(p.app, appName, 36.dp)
                 HGap(10.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(appName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Muted(directionText(p.direction))
+                    Text(appName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Muted(directionText(p.direction).replaceFirstChar { it.uppercase() })
                 }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Gap(8.dp)
-            Text(taggedExample(p), style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp))
+            Text(taggedExample(p), style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Gap(6.dp)
             Muted(listOfNotNull(p.accountId?.let { "Counted under ${accountName(s, it)}" }, cat?.let { "Always ${it.name}" }).joinToString(" · ").ifEmpty { "Account from card digits · category from the shop" })
         }
@@ -529,6 +577,9 @@ object LineIcons {
         "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
     )
     val Plus = lineIcon("Plus", "M12 5v14M5 12h14")
+    val Pencil = lineIcon("Pencil", "M4 20l1 -4l10.5 -10.5a2.1 2.1 0 0 1 3 3l-10.5 10.5z")
+    val Download = lineIcon("Download", "M12 4v11M7.5 10.5l4.5 4.5l4.5 -4.5M5 20h14")
+    val Upload = lineIcon("Upload", "M12 15v-11M7.5 8.5l4.5 -4.5l4.5 4.5M5 20h14")
 }
 
 // ---------------- Currencies ----------------
