@@ -180,8 +180,9 @@ private fun ArrangeAccounts(repo: Repo, s: Store, ym: YearMonth) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Muted("Drag the handle to move an account. The order is saved when you let go.")
         // key() keeps each card's drag going while the cards swap places under it.
-        order.forEach { id -> key(id) {
-            val a = s.accounts.firstOrNull { it.id == id } ?: return@key
+        // No return inside key(): it is inline, and a return there breaks the release build.
+        order.mapNotNull { id -> s.accounts.firstOrNull { it.id == id } }.forEach { a -> key(a.id) {
+            val id = a.id
             val lifted = dragging == id
             Box(
                 Modifier.onSizeChanged { heights[id] = it.height }.zIndex(if (lifted) 1f else 0f)
