@@ -81,6 +81,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.thangkieu.purrse.core.Defaults
@@ -166,7 +167,14 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
                     checkedContainerColor = MaterialTheme.colorScheme.primary,
                     checkedContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
-            ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) {
+                // Shrinks to fit on narrow phones instead of cutting the word off.
+                val c = androidx.compose.material3.LocalContentColor.current
+                androidx.compose.foundation.text.BasicText(
+                    label, maxLines = 1, style = MaterialTheme.typography.labelLarge.copy(color = c),
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp),
+                )
+            }
         }
     }
 }
