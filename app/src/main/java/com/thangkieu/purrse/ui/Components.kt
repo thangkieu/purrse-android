@@ -2,6 +2,8 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -323,11 +325,34 @@ fun <T> PickField(
 ) {
     var open by remember { mutableStateOf(false) }
     val cur = picks.firstOrNull { it.value == selected }
-    ButtonField(
-        label, cur?.label ?: empty, { open = true }, modifier,
-        leading = cur?.takeIf { it.icon != null || it.color != null }?.let { c -> { if (c.dot) Dot(parseColor(c.color ?: "#8C8577"), 14.dp) else ItemIcon(c.icon, c.label, parseColor(c.color ?: "#8C8577"), 28.dp) } },
-    )
-    if (open) FullScreen(title, { open = false }) { pad ->
+    // A short list (six or fewer, nothing to add) opens as a menu under the field; longer ones open full screen.
+    val small = picks.size <= 6 && onAdd == null
+    Box(modifier) {
+        ButtonField(
+            label, cur?.label ?: empty, { open = true }, Modifier,
+            leading = cur?.takeIf { it.icon != null || it.color != null }?.let { c -> { if (c.dot) Dot(parseColor(c.color ?: "#8C8577"), 14.dp) else ItemIcon(c.icon, c.label, parseColor(c.color ?: "#8C8577"), 28.dp) } },
+        )
+        if (small) DropdownMenu(
+            open, { open = false },
+            shape = RoundedCornerShape(20.dp), containerColor = Color.White, tonalElevation = 0.dp, shadowElevation = 10.dp,
+        ) {
+            picks.forEach { p ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(p.label, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF1F1D1A))
+                            p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B665D)) }
+                        }
+                    },
+                    leadingIcon = if (p.dot) ({ Dot(parseColor(p.color ?: "#8C8577"), 14.dp) }) else if (p.icon != null || p.color != null) ({ ItemIcon(p.icon, p.label, parseColor(p.color ?: "#8C8577"), 28.dp) }) else null,
+                    trailingIcon = if (p.value == selected) ({ Icon(Icons.Filled.Check, "Chosen", tint = MaterialTheme.colorScheme.primary) }) else null,
+                    onClick = { onPick(p.value); open = false },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+    if (open && !small) FullScreen(title, { open = false }) { pad ->
         PickList(picks, { it == selected }, false, pad, onAdd?.let { a -> { open = false; a() } }, addLabel) { onPick(it); open = false }
     }
 }
