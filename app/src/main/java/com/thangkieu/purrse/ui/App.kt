@@ -2,6 +2,8 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -325,12 +327,14 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
             }
             CoverHeader(
                 covers = covers, height = headerH, progress = progress, folded = folded,
-                label = label, value = value, ym = ym.takeIf { tab != Tab.SETTINGS }, inboxCount = s.inbox.size,
+                label = label, value = value, ym = null, inboxCount = s.inbox.size,
                 onPrev = { ymText = ym.minusMonths(1).toString() },
                 onNext = { if (ym < YearMonth.now()) ymText = ym.plusMonths(1).toString() },
                 onSearch = { nav.push(Screen.Search) }, onInbox = { nav.push(Screen.Inbox) },
                 onCovers = { nav.push(Screen.Covers) },
             )
+            // The months sit in a row under the cover, newest on the right; swipe for earlier ones.
+            if (tab != Tab.SETTINGS) MonthRow(ym) { ymText = it.toString() }
             AnimatedContent(
                 targetState = tab,
                 modifier = Modifier.weight(1f),
@@ -441,7 +445,7 @@ private fun CoverHeader(
                     androidx.compose.foundation.text.BasicText(
                         value, maxLines = 1,
                         style = MaterialTheme.typography.headlineMedium.copy(color = white, fontWeight = FontWeight.SemiBold),
-                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 28.sp),
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 42.sp),
                     )
                 }
                 if (ym != null) {
@@ -449,6 +453,37 @@ private fun CoverHeader(
                     Text(ym.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)), color = white, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 14.dp))
                     IconButton(onClick = onNext, enabled = ym < YearMonth.now()) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = if (ym < YearMonth.now()) white else white.copy(alpha = 0.4f)) }
                 }
+            }
+        }
+    }
+}
+
+/** The last 24 months as chips, newest on the right. The picked one is filled with the accent. */
+@Composable
+private fun MonthRow(ym: YearMonth, onPick: (YearMonth) -> Unit) {
+    val now = YearMonth.now()
+    val months = (0 until 24).map { now.minusMonths(it.toLong()) }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(Unit) { months.indexOf(ym).takeIf { it > 2 }?.let { state.scrollToItem(it - 2) } }
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
+        state = state, reverseLayout = true,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+    ) {
+        items(months.size, key = { months[it].toString() }) { i ->
+            val m = months[i]
+            val on = m == ym
+            val text = if (m.monthValue == 1 || m == now) m.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)) else m.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))
+            androidx.compose.material3.Surface(
+                onClick = { onPick(m) }, shape = RoundedCornerShape(50),
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+            ) {
+                Text(
+                    text, Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
