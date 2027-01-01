@@ -572,6 +572,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
     var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
     val acc = accounts.firstOrNull { it.id == pickedId } ?: accounts.firstOrNull { it.id == busiest }
     val m = LocalMoneyColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     SectionCard(title = "Where money goes") {
         if (acc == null) { Muted("Add an account in Settings to see where its money goes."); return@SectionCard }
         if (accounts.size > 1) {
@@ -670,6 +671,41 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
                 drawText(mv, topLeft = Offset(xM + nodeW * 0.8f - mv.size.width / 2, my + mn.size.height))
             }
         }
+    }
+    // Every account's money in and out this month, in S$ so the bars compare. Tapping a row shows its chart above.
+    val rows = accounts.mapNotNull { a ->
+        val inA = inMonth.filter { it.kind == TxKind.INCOME && it.accountId == a.id }.sumOf { l.sgd(s, it) } +
+            inMonth.filter { it.kind == TxKind.TRANSFER && it.toAccountId == a.id && it.accountId != a.id }.sumOf { l.toSgd(s, it.toAmount ?: it.amount, a.id) }
+        val outA = inMonth.filter { (it.kind == TxKind.SPEND || it.kind == TxKind.TRANSFER) && it.accountId == a.id && it.toAccountId != a.id }.sumOf { l.sgd(s, it) }
+        if (inA == 0L && outA == 0L) null else Triple(a, inA, outA)
+    }
+    if (rows.isNotEmpty()) SectionCard(title = "Every account in ${monthName(ym)}") {
+        val top = rows.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1).toFloat()
+        rows.forEachIndexed { i, (a, inA, outA) ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pickedId = a.id }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ItemIcon(a.icon, a.name, parseColor(a.color), 40.dp)
+                HGap()
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (a.id == acc?.id) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Gap(6.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Box(Modifier.fillMaxWidth(inA / top).height(6.dp).clip(RoundedCornerShape(3.dp)).background(m.into)) }
+                        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(14.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                        Box(Modifier.weight(1f)) { Box(Modifier.fillMaxWidth(outA / top).height(6.dp).clip(RoundedCornerShape(3.dp)).background(m.out)) }
+                    }
+                }
+                HGap()
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("in ${Money.short(inA)}", style = MaterialTheme.typography.bodySmall, color = m.into, fontWeight = FontWeight.Medium)
+                    Text("out ${Money.short(outA)}", style = MaterialTheme.typography.bodySmall, color = m.out, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
     }
 }
 
