@@ -251,8 +251,11 @@ fun FullScreen(title: String, onClose: () -> Unit, actions: @Composable RowScope
         androidx.compose.runtime.SideEffect {
             (dv.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
                 androidx.core.view.WindowCompat.getInsetsController(w, dv).isAppearanceLightStatusBars = !dark
+                androidx.core.view.WindowCompat.getInsetsController(w, dv).isAppearanceLightNavigationBars = !dark
             }
         }
+        // A full-screen page is the paper background again, so cards on it are white even when it opens from a sheet.
+        androidx.compose.runtime.CompositionLocalProvider(LocalCardColor provides null) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -262,6 +265,7 @@ fun FullScreen(title: String, onClose: () -> Unit, actions: @Composable RowScope
                 )
             },
         ) { pad -> content(pad) }
+        }
     }
 }
 
@@ -293,9 +297,9 @@ fun <T> PickList(picks: List<Pick<T>>, isSelected: (T) -> Boolean, multi: Boolea
     LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
         if (picks.size > 6) item {
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth().padding(4.dp, 0.dp, 4.dp, 8.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
+                query, { query = it }, Modifier.fillMaxWidth().padding(4.dp, 0.dp, 4.dp, 8.dp), singleLine = true, shape = FieldShape,
                 leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search") },
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor()),
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = fieldColor(), unfocusedContainerColor = fieldColor(), unfocusedBorderColor = MaterialTheme.colorScheme.outline),
             )
         }
         // The choices sit in one white card, like the rest of the app's lists.

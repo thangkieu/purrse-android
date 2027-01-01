@@ -116,8 +116,8 @@ fun ItemIcon(icon: String?, name: String, color: Color, size: Dp = 40.dp) {
     val photo = remember(icon) { IconFiles.file(context, icon)?.let { f -> runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
     when {
         set != null -> Box(Modifier.size(size).clip(shape)) {
-            // The pictures have a little white at their edge, so they are drawn slightly larger than their box.
-            Image(painterResource(set.res), null, Modifier.size(size).scale(1.08f), contentScale = ContentScale.Crop)
+            // Drawn whole, so the words on the icon aren't cut off at the edges.
+            Image(painterResource(set.res), null, Modifier.size(size), contentScale = ContentScale.Fit)
         }
         photo != null -> Image(photo, null, Modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
         else -> Box(Modifier.size(size).clip(shape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {

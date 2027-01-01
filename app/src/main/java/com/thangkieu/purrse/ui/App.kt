@@ -179,6 +179,8 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
     SideEffect {
         val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
         androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark && !onCover
+        // Dark back, home and recents buttons on the light app, whatever the phone's own theme is.
+        androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !dark
     }
 
     // Older builds asked in Alerts to check whether an unpicked app was a bank. Purrse now reads picked apps only.
@@ -442,10 +444,11 @@ private fun CoverHeader(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    androidx.compose.foundation.text.BasicText(
-                        value, maxLines = 1,
-                        style = MaterialTheme.typography.headlineMedium.copy(color = white, fontWeight = FontWeight.SemiBold),
-                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 42.sp),
+                    // Big as the room allows: 42 for most totals, smaller only for long ones.
+                    Text(
+                        value, maxLines = 1, color = white, fontWeight = FontWeight.SemiBold,
+                        fontSize = when { value.length <= 11 -> 42.sp; value.length <= 13 -> 36.sp; else -> 30.sp },
+                        lineHeight = 46.sp, letterSpacing = (-0.5).sp, softWrap = false,
                     )
                 }
                 if (ym != null) {

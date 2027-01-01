@@ -2,6 +2,7 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.animation.AnimatedVisibility
@@ -229,7 +230,7 @@ private fun AccountCard(repo: Repo, s: Store, a: Account, ym: YearMonth, handle:
         Column(Modifier.padding(16.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (handle != null) {
-                    Box(handle.size(40.dp), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Menu, "Drag to move ${a.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Box(handle.size(40.dp), contentAlignment = Alignment.Center) { Icon(LineIcons.Grip, "Drag to move ${a.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     HGap(4.dp)
                 }
                 ItemIcon(a.icon, a.name, parseColor(a.color))
@@ -443,9 +444,15 @@ fun SearchScreen(s: Store, nav: Nav, openTx: (String) -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = {
+                // Same look as the app's other fields: white fill, grey outline, 16dp corners.
                 OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = RoundedCornerShape(28.dp),
+                    query, { query = it }, Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus), singleLine = true, shape = FieldShape,
                     placeholder = { Text("Search shops and notes") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = fieldColor(), unfocusedContainerColor = fieldColor(),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    ),
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
                 )
             },
