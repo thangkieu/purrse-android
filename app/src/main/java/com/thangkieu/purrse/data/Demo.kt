@@ -28,7 +28,7 @@ object Demo {
             Account("uob", "UOB One", AccountType.BANK, "Bills", "#1B3A8C", listOf("4821"), order = 0, icon = "set:uob"),
             Account("trust", "Trust", AccountType.BANK, "Daily spending", "#2D2A6E", listOf("7730"), order = 1, icon = "set:trust"),
             Account("ocbc", "OCBC 360", AccountType.BANK, "Savings", "#C8102E", order = 2, icon = "set:ocbc"),
-            Account("ibkr", "IBKR", AccountType.INVEST, "Investing", "#B4461F", sendsAlerts = false, order = 3, icon = "set:ibkr"),
+            Account("ibkr", "IBKR", AccountType.INVEST, "Investing", "#B4461F", sendsAlerts = false, order = 3, icon = "set:ibkr", currency = "USD"),
             Account("srs", "SRS", AccountType.INVEST, "Retirement", "#B08A12", sendsAlerts = false, order = 4, icon = "set:srs"),
         )
         var n = 0
@@ -39,7 +39,7 @@ object Demo {
             tx(TxKind.OPENING, 420_000, lastStart - hour, "uob"),
             tx(TxKind.OPENING, 85_000, lastStart - hour, "trust"),
             tx(TxKind.OPENING, 1_250_000, lastStart - hour, "ocbc"),
-            tx(TxKind.OPENING, 3_100_000, lastStart - hour, "ibkr"),
+            tx(TxKind.OPENING, 2_300_000, lastStart - hour, "ibkr"),
             tx(TxKind.OPENING, 2_400_000, lastStart - hour, "srs"),
             // Last month, on the same first day, so the comparison has something to show.
             tx(TxKind.SPEND, 4_850, lastStart + 9 * hour, "trust", shop = "NTUC FairPrice", cat = "groceries"),
@@ -49,7 +49,7 @@ object Demo {
             // This month.
             tx(TxKind.INCOME, 600_000, t, "uob", shop = "Salary"),
             tx(TxKind.TRANSFER, 160_000, t + hour, "trust", "uob", "Top up"),
-            tx(TxKind.TRANSFER, 150_000, t + 2 * hour, "uob", "ibkr", "Monthly buy"),
+            tx(TxKind.TRANSFER, 150_000, t + 2 * hour, "uob", "ibkr", "Monthly buy").copy(toAmount = 110_800),
             tx(TxKind.TRANSFER, 127_500, t + 2 * hour + 600_000, "uob", "srs", "SRS"),
             tx(TxKind.TRANSFER, 26_700, t + 3 * hour, "uob", "trust", "Top up"),
             tx(TxKind.TRANSFER, 80_000, t + 3 * hour + 600_000, "trust", "ocbc", "Savings"),
@@ -67,7 +67,11 @@ object Demo {
         )
         return s.copy(
             accounts = accounts, txs = txs, patterns = listOf(pattern),
-            settings = s.settings.copy(setupDone = true, seenApps = mapOf("com.example.trustbank" to "Trust (sample)")),
+            // Sample rates until the daily update brings MAS's own.
+            settings = s.settings.copy(
+                setupDone = true, seenApps = mapOf("com.example.trustbank" to "Trust (sample)"),
+                rates = mapOf("USD" to 1.348, "VND" to 0.00005006, "MYR" to 0.3012, "JPY" to 0.008016, "TWD" to 0.0393, "CNY" to 0.187),
+            ),
         )
     }
 }

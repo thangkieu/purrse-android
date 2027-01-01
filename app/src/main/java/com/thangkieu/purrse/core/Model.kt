@@ -30,6 +30,8 @@ data class Account(
     val order: Int = 0,
     /** "set:<name>" for an icon from Purrse's icon set, "photo:<file>" for a picture the user picked, or null. */
     val icon: String? = null,
+    /** The account's currency code, like "SGD" or "USD". Its amounts are in this currency. */
+    val currency: String = "SGD",
 )
 
 @Serializable
@@ -83,6 +85,8 @@ data class Tx(
     val alertText: String = "",
     /** The user unticked it on Flows: it doesn't count toward a planned move. */
     val notPlanned: Boolean = false,
+    /** For a TRANSFER between two currencies: what arrived, in the receiving account's currency. */
+    val toAmount: Long? = null,
 )
 
 @Serializable
@@ -193,6 +197,12 @@ data class Settings(
     /** Post a notification when Purrse writes a transaction from an alert. */
     val notifyTxs: Boolean = true,
     val lastBackup: Long? = null,
+    /** SGD for one unit of each currency, from MAS through Frankfurter, or typed by the user. */
+    val rates: Map<String, Double> = emptyMap(),
+    /** When [rates] were last fetched. */
+    val ratesAt: Long? = null,
+    /** Get MAS's rates once a day. */
+    val fetchRates: Boolean = true,
 )
 
 @Serializable

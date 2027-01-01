@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Repeats due while the phone slept are added when the app opens, even if Android delayed the check.
         lifecycleScope.launch { Repeats.run(applicationContext) }
+        // Today's MAS rates, if the last ones are from yesterday or older.
+        lifecycleScope.launch { com.thangkieu.purrse.data.Rates.update(applicationContext) }
     }
 
     private fun target(i: Intent): String? = i.getStringExtra(EXTRA_TX) ?: i.getStringExtra(OPEN_INBOX)?.let { INBOX }

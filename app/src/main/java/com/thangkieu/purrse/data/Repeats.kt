@@ -31,6 +31,7 @@ class PurrseApplication : Application() {
         })
         Notifier.channels(this)
         Repeats.schedule(this)
+        Rates.schedule(this)
     }
 }
 

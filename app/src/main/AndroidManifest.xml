@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No INTERNET permission: Purrse can't send anything anywhere. Backups go through Android's Save screen. -->
+<!-- Internet is used for one thing only: MAS's daily exchange rates, through Frankfurter (data/Rates.kt).
+     Nothing about your money is sent. Backups go through Android's Save screen. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Make sure no library adds internet access. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

@@ -81,6 +81,8 @@ import com.thangkieu.purrse.core.AccountType
 import com.thangkieu.purrse.core.Frequency
 import com.thangkieu.purrse.core.GoalKind
 import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.format
+import com.thangkieu.purrse.core.short
 import com.thangkieu.purrse.core.NeedKind
 import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.core.Tx
@@ -234,8 +236,11 @@ private fun AccountCard(repo: Repo, s: Store, a: Account, ym: YearMonth, handle:
                     Muted(a.job.ifEmpty { typeLabel(a.type) })
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(Money.format(l.balance(s, a.id)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Muted(updatedText(l.lastUpdated(s, a.id)))
+                    val bal = l.balance(s, a.id)
+                    Text(Money.format(bal, a.currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    // Another currency shows about what it is in SGD; SGD accounts show when they last changed.
+                    if (a.currency != com.thangkieu.purrse.core.Currencies.SGD) Muted(aboutSgd(s, bal, a.currency))
+                    else Muted(updatedText(l.lastUpdated(s, a.id)))
                 }
             }
             a.monthlyLimit?.takeIf { it > 0 && handle == null }?.let { limit ->
@@ -243,7 +248,7 @@ private fun AccountCard(repo: Repo, s: Store, a: Account, ym: YearMonth, handle:
                 Gap(10.dp)
                 ProgressLine(used.toFloat() / limit, over = used > limit)
                 Gap(4.dp)
-                Muted("${Money.short(used)} of ${Money.short(limit)} this month")
+                Muted("${Money.short(used, a.currency)} of ${Money.short(limit, a.currency)} this month")
             }
         }
     }
@@ -308,7 +313,7 @@ fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
         }
     }
     deleting?.let { t ->
-        ConfirmDelete("Delete this transaction?", "${txTitle(s, t)}, ${Money.format(kotlin.math.abs(t.amount))}. Balances and spending update.", onYes = {
+        ConfirmDelete("Delete this transaction?", "${txTitle(s, t)}, ${Money.format(kotlin.math.abs(t.amount), l.currencyOf(s, t.accountId))}. Balances and spending update.", onYes = {
             repo.launchUpdate { st -> st.copy(txs = st.txs.filter { it.id != t.id }) }
             deleting = null
             toast("Deleted")
@@ -377,7 +382,8 @@ fun TxRow(s: Store, t: Tx, onClick: () -> Unit) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 // No plus or minus: the colour says whether money came in or went out.
-                Text(Money.format(kotlin.math.abs(t.amount)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
+                val cur = s.accounts.firstOrNull { it.id == t.accountId }?.currency ?: com.thangkieu.purrse.core.Currencies.SGD
+                Text(Money.format(kotlin.math.abs(t.amount), cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
                 if (t.checkAmount) Text("Check amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 else if (t.repeatId != null) Muted("Recurring")
             }
@@ -444,7 +450,7 @@ fun SearchScreen(s: Store, nav: Nav, openTx: (String) -> Unit) {
                     Box(Modifier.weight(1f)) { PickField("Category", listOf(Pick<String?>(null, "All categories")) + categoryPicks(s).map { Pick<String?>(it.value, it.label, it.icon, it.color) }, cat, { cat = it }) }
                 }
             }
-            if (found.isNotEmpty()) item { Muted("${found.size} found · ${Money.format(found.filter { it.kind == TxKind.SPEND }.sumOf { it.amount })} spent") }
+            if (found.isNotEmpty()) item { Muted("${found.size} found · ${Money.format(found.filter { it.kind == TxKind.SPEND }.sumOf { com.thangkieu.purrse.core.Ledger().sgd(s, it) })} spent") }
             else if (query.isNotBlank()) item { Muted("Nothing matches.") }
             items(found, key = { it.id }) { t -> Box(Modifier.animateItem()) { TxRow(s, t) { openTx(t.id) } } }
         }
@@ -510,7 +516,7 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
                             Text(r.name)
                             Muted("${repo.ledger.dueDate(r, ym.atDay(1)).dayOfMonth} ${ym.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))}" + if (r.amountCanChange) " · amount can change" else "")
                         }
-                        Text(Money.format(r.amount), fontWeight = FontWeight.Medium)
+                        Text(Money.format(r.amount, repo.ledger.currencyOf(s, r.accountId)), fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -572,7 +578,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
         inMonth.filter { it.kind == TxKind.INCOME && it.accountId == acc.id }.groupBy { it.merchant.trim().ifEmpty { "Money in" } }
             .forEach { (n, list) -> left += FlowNode(n, list.sumOf { it.amount }, m.into) }
         inMonth.filter { it.kind == TxKind.TRANSFER && it.toAccountId == acc.id && it.accountId != null && it.accountId != acc.id }.groupBy { it.accountId!! }
-            .forEach { (id, list) -> left += FlowNode(accountName(s, id), list.sumOf { it.amount }, accColor(id)) }
+            .forEach { (id, list) -> left += FlowNode(accountName(s, id), list.sumOf { it.toAmount ?: it.amount }, accColor(id)) }
         val right = mutableListOf<FlowNode>()
         inMonth.filter { it.kind == TxKind.TRANSFER && it.accountId == acc.id && it.toAccountId != null && it.toAccountId != acc.id }.groupBy { it.toAccountId!! }
             .forEach { (id, list) -> right += FlowNode(accountName(s, id), list.sumOf { it.amount }, accColor(id)) }
@@ -618,7 +624,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
             }
             fun label(n: FlowNode, x: Float, yMid: Float, room: Float, alignEnd: Boolean) {
                 val name = measurer.measure(n.name, nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room.toInt()))
-                val value = measurer.measure(Money.short(n.amount), valueStyle, maxLines = 1)
+                val value = measurer.measure(Money.short(n.amount, acc.currency), valueStyle, maxLines = 1)
                 val h = name.size.height + value.size.height
                 val y = (yMid - h / 2).coerceIn(0f, size.height - h)
                 drawText(name, topLeft = Offset(if (alignEnd) x - name.size.width else x, y))
@@ -648,7 +654,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
                 }
                 drawRoundRect(midColor, Offset(xM, midTop), Size(nodeW * 1.6f, midH.coerceAtLeast(3f)), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
                 val mn = measurer.measure(acc.name, midStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = (xR - xL).toInt()))
-                val mv = measurer.measure("${Money.short(inSum)} in", valueStyle, maxLines = 1)
+                val mv = measurer.measure("${Money.short(inSum, acc.currency)} in", valueStyle, maxLines = 1)
                 val my = (midTop + midH + 6.dp.toPx()).coerceAtMost(size.height - mn.size.height - mv.size.height)
                 drawText(mn, topLeft = Offset(xM + nodeW * 0.8f - mn.size.width / 2, my))
                 drawText(mv, topLeft = Offset(xM + nodeW * 0.8f - mv.size.width / 2, my + mn.size.height))
@@ -662,7 +668,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
 private fun MonthGlance(repo: Repo, s: Store, ym: YearMonth, modifier: Modifier, onCompare: () -> Unit) {
     val l = repo.ledger
     val p = l.period(ym)
-    val moneyIn = s.txs.filter { it.kind == TxKind.INCOME && it.time >= p.start && it.time < p.end }.sumOf { it.amount }
+    val moneyIn = l.moneyIn(s, p)
     val spent = l.spent(s, p)
     val c = monthCompare(repo, s, ym)
     SectionCard(modifier) {

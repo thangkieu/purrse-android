@@ -85,6 +85,8 @@ import com.thangkieu.purrse.core.Frequency
 import com.thangkieu.purrse.core.Goal
 import com.thangkieu.purrse.core.GoalKind
 import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.format
+import com.thangkieu.purrse.core.short
 import com.thangkieu.purrse.core.PlannedMove
 import com.thangkieu.purrse.core.Repeat
 import com.thangkieu.purrse.core.Store
@@ -156,6 +158,8 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
             NavRow("Monthly plan", "${s.plan.size} · salary and usual moves") { nav.push(Screen.Plan) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             NavRow("Goals and caps", "${s.goals.size}") { nav.push(Screen.Goals) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            NavRow("Exchange rates", s.settings.ratesAt?.let { "From MAS · updated ${whenText(it).replaceFirstChar { c -> c.lowercase() }}" } ?: "From MAS · not fetched yet") { nav.push(Screen.Rates) }
         }
         SectionCard(title = "Reading notifications") {
             NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts") { nav.push(Screen.Alerts) }
@@ -166,6 +170,7 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
         }
         SectionCard(title = "Your data") {
             InfoRow("Stored", "On this phone only")
+            Muted("The only thing Purrse gets from the internet is MAS's daily exchange rates. Nothing about your money is sent.")
             InfoRow("Last backup", s.settings.lastBackup?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Never")
             NavRow("Backup file, restore and export") { nav.push(Screen.Data) }
             Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
@@ -245,6 +250,8 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
     var meant by remember { mutableStateOf(old?.meantFor?.toSet() ?: emptySet()) }
     var alerts by remember { mutableStateOf(old?.sendsAlerts ?: true) }
     var opening by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf(old?.currency ?: com.thangkieu.purrse.core.Currencies.SGD) }
+    val sym = com.thangkieu.purrse.core.Currencies.of(currency).symbol
     var confirmDelete by remember { mutableStateOf(false) }
     val digits = last4.split(',', ' ').map { it.trim() }.filter { it.length == 4 && it.all(Char::isDigit) }
 
@@ -260,6 +267,9 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
             { v -> if (v == CUSTOM) { customJob = true } else { customJob = false; job = v } },
         )
         AnimatedVisibility(customJob) { Field(job, { job = it }, "Its job, in your words") }
+        PickField("Currency", com.thangkieu.purrse.core.Currencies.all.map { Pick(it.code, "${it.code} · ${it.name}", sub = it.symbol) }, currency, { currency = it })
+        if (currency != com.thangkieu.purrse.core.Currencies.SGD) Muted("Amounts in this account are entered and shown in ${com.thangkieu.purrse.core.Currencies.of(currency).name}s. Totals convert them to SGD at MAS's rate.")
+        if (old != null && currency != old.currency) Muted("Changing the currency doesn't convert amounts already here. It only says what they were in.")
         Label("Colour")
         ColorPicker(color) { color = it }
         Field(last4, { last4 = it }, "Last four digits of its cards or account", placeholder = "4821, 0917")
@@ -268,7 +278,7 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
             PickField("Bill paid from", s.accounts.filter { it.id != id && it.type != AccountType.CARD }.map { Pick(it.id, it.name, it.icon, it.color) }, billFrom, { billFrom = it })
             Muted("Paying the card bill counts as a move between your accounts, not as spending.")
         }
-        AmountField(limit, { limit = it }, label = "Monthly spending limit (optional, S$)")
+        AmountField(limit, { limit = it }, label = "Monthly spending limit (optional, $sym)")
         MultiPickField("Meant for (optional)", categoryPicks(s), meant, { meant = it })
         Muted("A payment in another category from this account shows under Needs you.")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -278,13 +288,14 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
             }
             Switch(alerts, { alerts = it })
         }
-        if (old == null) AmountField(opening, { opening = it }, label = if (type == AccountType.CARD) "What you owe now (optional, S$)" else "Balance now (optional, S$)")
+        if (old == null) AmountField(opening, { opening = it }, label = if (type == AccountType.CARD) "What you owe now (optional, $sym)" else "Balance now (optional, $sym)")
         Button(
             onClick = {
                 val acc = Account(
                     id = old?.id ?: Repo.newId(), name = name.trim(), type = type, job = job.trim(), color = color, icon = icon, last4 = digits,
                     billFromId = if (type == AccountType.CARD) billFrom else null, monthlyLimit = Money.parse(limit)?.takeIf { it > 0 },
                     meantFor = meant.toList(), sendsAlerts = alerts, order = old?.order ?: (s.accounts.maxOfOrNull { it.order } ?: -1) + 1,
+                    currency = currency,
                 )
                 val open = Money.parse(opening)?.takeIf { it > 0 }
                 repo.launchUpdate { st ->

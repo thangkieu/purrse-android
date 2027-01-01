@@ -30,7 +30,7 @@ sleep 5
 shot 01-accounts
 tap 'spent than' noscroll && { shot 03-compare; back; }
 up; up; shot 02-folded
-tap 'UOB One' && { shot 04-account; back; }
+tap 'text="IBKR"' && { shot 04-account; back; }
 down; down
 tap 'text="Transactions"' noscroll && shot 05-transactions
 tap 'See all' noscroll && { shot 06-categories; back; }
@@ -41,6 +41,7 @@ tap 'text="Money flow"' noscroll && shot 08-money-flow
 tap 'text="Settings"' noscroll && shot 09-settings
 tap 'Notification parsers' && { shot 10-parsers; back; }
 tap 'text="Bank apps"' && { sleep 2; shot 11-bank-apps; back; }
+tap 'text="Exchange rates"' && { sleep 2; shot 12-rates; tap 'Update now' noscroll; sleep 8; shot 13-rates-updated; back; }
 down; down; down
 tap 'text="Accounts"' noscroll
 ls shots

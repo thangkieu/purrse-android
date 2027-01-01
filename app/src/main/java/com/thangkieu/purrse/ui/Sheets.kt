@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.thangkieu.purrse.core.AccountType
 import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.format
+import com.thangkieu.purrse.core.short
 import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.core.Tx
 import com.thangkieu.purrse.core.TxKind
@@ -139,7 +141,7 @@ fun TxSheet(repo: Repo, s: Store, id: String, toast: (String) -> Unit, onClose: 
         if (t.checkAmount) Muted("Added as a recurring payment. Change the amount if the bill differs, then save.")
         TxEditor(s, t, onSave = { nt -> repo.launchUpdate { it.replace(nt) }; toast("Saved"); onClose() }, onDelete = { confirm = true })
     }
-    if (confirm) ConfirmDelete("Delete this transaction?", "${txTitle(s, t)}, ${Money.format(kotlin.math.abs(t.amount))}. Balances and spending update.", onYes = {
+    if (confirm) ConfirmDelete("Delete this transaction?", "${txTitle(s, t)}, ${Money.format(kotlin.math.abs(t.amount), l.currencyOf(s, t.accountId))}. Balances and spending update.", onYes = {
         repo.launchUpdate { st -> st.copy(txs = st.txs.filter { it.id != t.id }) }
         confirm = false
         toast("Deleted")
@@ -157,13 +159,18 @@ private fun TxEditor(s: Store, t: Tx, onSave: (Tx) -> Unit, onDelete: () -> Unit
     var cat by remember { mutableStateOf(t.categoryId) }
     var time by remember { mutableLongStateOf(t.time) }
     var note by remember { mutableStateOf(t.note) }
+    var received by remember { mutableStateOf(t.toAmount?.let { Money.editText(it) } ?: "") }
+    val ledger = com.thangkieu.purrse.core.Ledger()
+    val fromCur = ledger.currencyOf(s, acc)
+    val toCur = ledger.currencyOf(s, to)
     if (kind == TxKind.SPEND || kind == TxKind.INCOME || kind == TxKind.TRANSFER) {
         Segmented(listOf(TxKind.SPEND to "Spending", TxKind.INCOME to "Money in", TxKind.TRANSFER to "Transfer"), kind, { kind = it })
     }
-    AmountField(amount, { amount = it })
+    AmountField(amount, { amount = it }, label = "${if (kind == TxKind.TRANSFER) "Amount sent" else "Amount"} (${com.thangkieu.purrse.core.Currencies.of(fromCur).symbol})")
     if (kind != TxKind.TRANSFER) Field(where, { where = it }, "Where")
     PickField(if (kind == TxKind.TRANSFER) "From" else if (kind == TxKind.INCOME) "Into" else "Paid with", accountPicks(s), acc, { acc = it })
     if (kind == TxKind.TRANSFER) PickField("To", accountPicks(s).filter { it.value != acc }, to, { to = it })
+    if (kind == TxKind.TRANSFER && to != null && fromCur != toCur) ReceivedField(s, Money.parse(amount), fromCur, toCur, received) { received = it }
     if (kind == TxKind.SPEND) PickField("Category", categoryPicks(s), cat, { cat = it })
     DateTimeField("Date", time, { time = it })
     Field(note, { note = it }, "Note", placeholder = "Add a note")
@@ -173,7 +180,8 @@ private fun TxEditor(s: Store, t: Tx, onSave: (Tx) -> Unit, onDelete: () -> Unit
             val a = Money.parse(amount) ?: return@Button
             val signed = if (t.kind == TxKind.UNTRACKED && t.amount < 0) -a else a
             onSave(t.copy(kind = kind, amount = signed, merchant = where, accountId = acc, toAccountId = if (kind == TxKind.TRANSFER) to else null,
-                categoryId = if (kind == TxKind.SPEND) cat else null, checkAmount = false, time = time, note = note))
+                categoryId = if (kind == TxKind.SPEND) cat else null, checkAmount = false, time = time, note = note,
+                toAmount = if (kind == TxKind.TRANSFER && to != null) receivedAmount(s, a, fromCur, toCur, received) else null))
         }, enabled = Money.parse(amount) != null, shapes = ButtonDefaults.shapes()) {
             Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
             HGap(6.dp)
@@ -194,18 +202,22 @@ fun AddSheet(repo: Repo, s: Store, toast: (String) -> Unit, onClose: () -> Unit)
     var cat by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
     var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var received by remember { mutableStateOf("") }
     val l = repo.ledger
     val cents = Money.parse(amount)
+    val fromCur = l.currencyOf(s, acc)
+    val toCur = l.currencyOf(s, to)
     val plan = l.planStatus(s, YearMonth.now()).firstOrNull { !it.done && it.move.fromId == acc && it.move.toId == to && (cents == null || it.move.amount == cents) }
 
     FixedSheet("Add", onClose) {
         Segmented(listOf(TxKind.SPEND to "Spending", TxKind.TRANSFER to "Transfer", TxKind.INCOME to "Money in"), kind, { kind = it })
-        AmountField(amount, { amount = it })
+        AmountField(amount, { amount = it }, label = "${if (kind == TxKind.TRANSFER) "Amount sent" else "Amount"} (${com.thangkieu.purrse.core.Currencies.of(fromCur).symbol})")
         if (kind != TxKind.TRANSFER) Field(where, { where = it; if (kind == TxKind.SPEND && cat == null) cat = l.categoryFor(s, it) }, if (kind == TxKind.SPEND) "Where" else "From whom")
         if (s.accounts.isEmpty()) Muted("Add an account in Settings first.")
         PickField(when (kind) { TxKind.TRANSFER -> "From"; TxKind.INCOME -> "Into"; else -> "Paid with" }, accountPicks(s), acc, { acc = it })
         if (kind == TxKind.TRANSFER) {
             PickField("To", accountPicks(s).filter { it.value != acc }, to, { to = it })
+            if (to != null && fromCur != toCur) ReceivedField(s, cents, fromCur, toCur, received) { received = it }
             Muted(if (plan != null) "This ticks your planned ${accountName(s, acc)} → ${accountName(s, to)} move." else "Moves between your own accounts never count as spending.")
         }
         if (kind == TxKind.SPEND) PickField("Category", categoryPicks(s), cat, { cat = it })
@@ -218,6 +230,7 @@ fun AddSheet(repo: Repo, s: Store, toast: (String) -> Unit, onClose: () -> Unit)
                     Repo.newId(), kind, a, time, acc, if (kind == TxKind.TRANSFER) to else null, merchant = where,
                     categoryId = if (kind == TxKind.SPEND) cat else null, note = note, source = "Added by you",
                     planId = if (kind == TxKind.TRANSFER) plan?.move?.id else null,
+                    toAmount = if (kind == TxKind.TRANSFER && to != null) receivedAmount(s, a, fromCur, toCur, received) else null,
                 )
                 repo.launchUpdate { it.copy(txs = it.txs + tx) }
                 toast("Added")

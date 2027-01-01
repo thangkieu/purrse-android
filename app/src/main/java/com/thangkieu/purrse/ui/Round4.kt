@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thangkieu.purrse.core.AccountType
 import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.format
+import com.thangkieu.purrse.core.short
 import com.thangkieu.purrse.core.Pattern
 import com.thangkieu.purrse.core.Period
 import com.thangkieu.purrse.core.Store
@@ -198,7 +201,7 @@ fun monthCompare(repo: Repo, s: Store, ym: YearMonth): MonthCompare {
     val d = day.coerceIn(1, prevYm.lengthOfMonth())
     val cut = minOf(prev.end, prevYm.atDay(d).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
     val before = Period(prev.start, cut, prevYm)
-    fun moneyIn(p: Period) = s.txs.filter { it.kind == TxKind.INCOME && it.time >= p.start && it.time < p.end }.sumOf { it.amount }
+    fun moneyIn(p: Period) = l.moneyIn(s, p)
     val a = l.byCategory(s, now).associate { it.first?.id to it }
     val b = l.byCategory(s, before).associate { it.first?.id to it }
     val cats = (a.keys + b.keys).distinct().map { id -> Triple(a[id]?.first ?: b[id]?.first, a[id]?.second ?: 0L, b[id]?.second ?: 0L) }
@@ -339,7 +342,7 @@ fun CategoryTxsScreen(repo: Repo, s: Store, catId: String?, ymText: String, nav:
     val list = repo.ledger.spends(s, p).filter { it.categoryId == catId }.sortedByDescending { it.time }
     Scaffold(topBar = { BackBar("${cat?.name ?: "No category"} in ${monthName(ym)}", nav) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Muted("${list.size} transaction${if (list.size == 1) "" else "s"} · ${Money.format(list.sumOf { it.amount })}") }
+            item { Muted("${list.size} transaction${if (list.size == 1) "" else "s"} · ${Money.format(list.sumOf { repo.ledger.sgd(s, it) })}") }
             items(list, key = { it.id }) { t -> TxRow(s, t) { openTx(t.id) } }
         }
     }
@@ -365,7 +368,9 @@ fun AccountDetailScreen(repo: Repo, s: Store, id: String, nav: Nav, toast: (Stri
                     ItemIcon(a.icon, a.name, parseColor(a.color), 52.dp)
                     HGap()
                     Column {
-                        Text(Money.format(l.balance(s, a.id)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        val bal = l.balance(s, a.id)
+                        Text(Money.format(bal, a.currency), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        if (a.currency != com.thangkieu.purrse.core.Currencies.SGD) Muted(aboutSgd(s, bal, a.currency))
                         Muted(updatedText(l.lastUpdated(s, a.id)))
                     }
                 }
@@ -373,7 +378,8 @@ fun AccountDetailScreen(repo: Repo, s: Store, id: String, nav: Nav, toast: (Stri
             item {
                 SectionCard {
                     InfoBlock("What it's for", a.job.ifEmpty { typeLabel(a.type) })
-                    InfoBlock("Monthly limit", a.monthlyLimit?.let { "${Money.short(l.spent(s, p, a.id))} of ${Money.short(it)} this month" } ?: "None")
+                    InfoBlock("Currency", com.thangkieu.purrse.core.Currencies.of(a.currency).let { "${it.code} · ${it.name}" })
+                    InfoBlock("Monthly limit", a.monthlyLimit?.let { "${Money.short(l.spent(s, p, a.id), a.currency)} of ${Money.short(it, a.currency)} this month" } ?: "None")
                     InfoBlock("Meant for", if (a.meantFor.isEmpty()) "Anything" else a.meantFor.mapNotNull { c -> s.categories.firstOrNull { it.id == c }?.name }.joinToString(", "))
                     InfoBlock("Card digits", if (a.last4.isEmpty()) "None" else a.last4.joinToString(", ") { "··$it" })
                     if (a.billFromId != null) InfoBlock("Bill paid from", accountName(s, a.billFromId))
@@ -409,7 +415,7 @@ private fun SetBalanceSheet(repo: Repo, s: Store, id: String, toast: (String) ->
         Gap(8.dp)
         Muted((if (a.type == AccountType.CARD) "For a card, enter what you owe. " else "") + "Any gap is saved as untracked (interest, cashback, fees). It never counts as spending.")
         Gap()
-        AmountField(real, { real = it }, label = "Balance in your bank app")
+        AmountField(real, { real = it }, label = "Balance in your bank app (${com.thangkieu.purrse.core.Currencies.of(a.currency).symbol})")
         Gap()
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1f))
@@ -523,4 +529,140 @@ object LineIcons {
         "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
     )
     val Plus = lineIcon("Plus", "M12 5v14M5 12h14")
+}
+
+// ---------------- Currencies ----------------
+
+/** "US$1 = ₫26,930", written the way round so the number is at least 1. */
+fun rateText(rate: Double, from: String, to: String): String {
+    val a = com.thangkieu.purrse.core.Currencies.of(from)
+    val b = com.thangkieu.purrse.core.Currencies.of(to)
+    fun num(x: Double) = if (x >= 100) String.format(java.util.Locale.ENGLISH, "%,.0f", x) else String.format(java.util.Locale.ENGLISH, "%,.4f", x).trimEnd('0').trimEnd('.')
+    return if (rate >= 1) "${a.symbol}1 = ${b.symbol}${num(rate)}" else "${b.symbol}1 = ${a.symbol}${num(1 / rate)}"
+}
+
+/**
+ * For a move between two currencies: what arrived. It starts at today's rate between the two accounts'
+ * currencies, worked out from MAS's SGD rates, and can be changed to what actually arrived.
+ */
+@Composable
+fun ReceivedField(s: Store, sent: Long?, from: String, to: String, value: String, onChange: (String) -> Unit) {
+    val rates = s.settings.rates
+    val today = com.thangkieu.purrse.core.Currencies.rate(rates, from, to)
+    val guess = sent?.let { com.thangkieu.purrse.core.Currencies.convert(rates, it, from, to) }
+    AmountField(value, onChange, label = "Amount received (${com.thangkieu.purrse.core.Currencies.of(to).symbol})")
+    val typed = Money.parse(value)
+    Muted(
+        when {
+            today == null -> "No rate for ${com.thangkieu.purrse.core.Currencies.of(if (com.thangkieu.purrse.core.Currencies.sgdPerUnit(rates, from) == null) from else to).name} yet. Type what arrived."
+            typed != null && sent != null && sent > 0 -> "This move: ${rateText(typed.toDouble() / sent, from, to)}. Today's rate: ${rateText(today, from, to)}."
+            guess != null -> "At today's rate, ${Money.format(guess, to)} arrives. Change it to what actually arrived."
+            else -> "Today's rate: ${rateText(today, from, to)}."
+        },
+    )
+}
+
+/** What to save as the amount received: what was typed, or today's rate when nothing was. */
+fun receivedAmount(s: Store, sent: Long, from: String, to: String, typed: String): Long? =
+    if (from == to) null else Money.parse(typed) ?: com.thangkieu.purrse.core.Currencies.convert(s.settings.rates, sent, from, to)
+
+/** "about S$12,456" for an amount in another currency, or "no rate yet". */
+fun aboutSgd(s: Store, cents: Long, code: String): String {
+    val v = com.thangkieu.purrse.core.Currencies.convert(s.settings.rates, cents, code, com.thangkieu.purrse.core.Currencies.SGD)
+    return if (v == null) "No ${code} rate yet" else "about ${Money.short((v + 50) / 100 * 100)}"
+}
+
+/** Settings > Exchange rates: MAS's daily SGD rates, how fresh they are, and the credit MAS's licence asks for. */
+@Composable
+fun RatesScreen(repo: Repo, s: Store, nav: Nav, toast: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<com.thangkieu.purrse.core.Currency?>(null) }
+    val rates = s.settings.rates
+    Scaffold(topBar = { BackBar("Exchange rates", nav) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Get rates every day", style = MaterialTheme.typography.bodyLarge)
+                            Muted("Once a day, MAS's rates through Frankfurter. Purrse asks only for these currencies, and sends nothing about your money.")
+                        }
+                        HGap(8.dp)
+                        androidx.compose.material3.Switch(s.settings.fetchRates, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(fetchRates = v)) } })
+                    }
+                    Gap(8.dp)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Muted(s.settings.ratesAt?.let { "Updated ${whenText(it).replaceFirstChar { c -> c.lowercase() }}" } ?: "Not fetched yet", Modifier.weight(1f))
+                        androidx.compose.material3.FilledTonalButton(enabled = !busy, onClick = {
+                            busy = true
+                            scope.launch {
+                                val err = com.thangkieu.purrse.data.Rates.update(context, force = true)
+                                busy = false
+                                toast(err ?: "Rates updated")
+                            }
+                        }, shapes = ButtonDefaults.shapes()) { Text(if (busy) "Updating…" else "Update now") }
+                    }
+                }
+            }
+            item { Text("In SGD", style = MaterialTheme.typography.titleMedium) }
+            item {
+                SectionCard {
+                    com.thangkieu.purrse.core.Currencies.foreign.forEachIndexed { i, c ->
+                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val r = rates[c.code]
+                        Row(Modifier.fillMaxWidth().clickable { editing = c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
+                                Text(c.symbol, style = MaterialTheme.typography.labelMedium)
+                            }
+                            HGap()
+                            Column(Modifier.weight(1f)) {
+                                Text(c.code, style = MaterialTheme.typography.bodyLarge)
+                                Muted("${String.format(java.util.Locale.ENGLISH, "%,d", c.unit)} ${c.name}")
+                            }
+                            Text(r?.let { "S$" + String.format(java.util.Locale.ENGLISH, "%.4f", it * c.unit) } ?: "No rate yet", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            item {
+                val usd = com.thangkieu.purrse.core.Currencies.rate(rates, "USD", "VND")
+                val myr = com.thangkieu.purrse.core.Currencies.rate(rates, "MYR", "VND")
+                val cny = com.thangkieu.purrse.core.Currencies.rate(rates, "USD", "CNY")
+                val examples = listOfNotNull(usd?.let { rateText(it, "USD", "VND") }, myr?.let { rateText(it, "MYR", "VND") }, cny?.let { rateText(it, "USD", "CNY") })
+                if (examples.isNotEmpty()) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("Between two other currencies", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Muted("Purrse works it out from the SGD rates: " + examples.joinToString(" · "))
+                    }
+                }
+            }
+            item { Muted("If Purrse can't get new rates, it keeps using the last ones. Tap a rate to type your own; the next daily update replaces it.") }
+            item {
+                val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                Column {
+                    Muted("Exchange rates from the Monetary Authority of Singapore, through Frankfurter, made available under MAS's Terms of Use of Datasets. MAS does not endorse Purrse.")
+                    TextButton(onClick = { runCatching { uri.openUri(com.thangkieu.purrse.data.Rates.LICENCE) } }) { Text("MAS's Terms of Use of Datasets") }
+                }
+            }
+        }
+    }
+    editing?.let { c ->
+        var text by remember(c) { mutableStateOf(rates[c.code]?.let { String.format(java.util.Locale.ENGLISH, "%.6f", it * c.unit) } ?: "") }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("${String.format(java.util.Locale.ENGLISH, "%,d", c.unit)} ${c.code} in SGD") },
+            text = { Field(text, { v -> text = v.filter { it.isDigit() || it == '.' } }, "S$", keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal) },
+            confirmButton = {
+                TextButton(enabled = text.toDoubleOrNull()?.let { it > 0 } == true, onClick = {
+                    val v = text.toDouble() / c.unit
+                    repo.launchUpdate { st -> st.copy(settings = st.settings.copy(rates = st.settings.rates + (c.code to v))) }
+                    editing = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
 }

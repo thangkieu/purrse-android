@@ -238,6 +238,64 @@ class CoreTest {
     @Test fun csv() {
         val s = base.copy(txs = listOf(Tx("t", TxKind.SPEND, 680, at(2026, 12, 31, 8, 12), "uob", merchant = "Ya Kun, Bedok", categoryId = "food")))
         val text = ledger.csv(s, null)
-        assertTrue(text.contains("2026-12-31 08:12,spend,6.80,UOB One,,\"Ya Kun, Bedok\",Food,"))
+        assertTrue(text.contains("2026-12-31 08:12,spend,6.80,UOB One,,\"Ya Kun, Bedok\",Food,,SGD,"))
+    }
+
+    // ---- Currencies ----
+
+    private val rates = mapOf("USD" to 1.348, "VND" to 0.00005006, "JPY" to 0.008016)
+
+    @Test fun crossRateGoesThroughSgd() {
+        // VND to USD comes from the two SGD rates.
+        val r = Currencies.rate(rates, "VND", "USD")!!
+        assertEquals(0.00005006 / 1.348, r, 1e-12)
+        assertEquals(92841L, Currencies.convert(rates, 2_500_000_000L, "VND", "USD"))
+        assertEquals(134800L, Currencies.convert(rates, 100_000L, "USD", "SGD"))
+        assertNull(Currencies.convert(rates, 100, "TWD", "SGD"))
+    }
+
+    @Test fun frankfurterRowsAreFlipped() {
+        // Base SGD rows give units per 1 SGD; Purrse keeps SGD per unit.
+        val m = Currencies.fromRows(listOf("USD" to 0.7418, "EUR" to 0.68, "SGD" to 1.0))
+        assertEquals(1 / 0.7418, m["USD"]!!, 1e-9)
+        assertNull(m["EUR"])
+        assertNull(m["SGD"])
+    }
+
+    @Test fun moneyFormatsEachCurrency() {
+        assertEquals("US$1,234.50", Money.format(123450, "USD"))
+        assertEquals("₫25,000,000", Money.format(2_500_000_000L, "VND"))
+        assertEquals("¥1,200", Money.format(120_000, "JPY"))
+        assertEquals("S$6.80", Money.format(680, "SGD"))
+    }
+
+    @Test fun transferBetweenCurrenciesUsesAmountReceived() {
+        val usd = ibkr.copy(currency = "USD")
+        val s = base.copy(
+            accounts = listOf(card, ocbc, usd), settings = Settings(rates = rates),
+            txs = listOf(
+                Tx("o", TxKind.OPENING, 500_000, 0, "uob"),
+                Tx("t", TxKind.TRANSFER, 100_000, 1, "uob", "ibkr", toAmount = 74_000),
+            ),
+        )
+        assertEquals(400_000L, ledger.balance(s, "uob"))
+        assertEquals(74_000L, ledger.balance(s, "ibkr"))
+        // S$4,000 plus US$740 at S$1.348.
+        assertEquals(400_000L + 99_752L, ledger.total(s))
+    }
+
+    @Test fun spendingInOtherCurrenciesCountsInSgd() {
+        val usd = ibkr.copy(currency = "USD")
+        val p = ledger.period(YearMonth.of(2026, 12))
+        val s = base.copy(
+            accounts = listOf(card, ocbc, usd), settings = Settings(rates = rates),
+            txs = listOf(
+                Tx("a", TxKind.SPEND, 1_000, at(2026, 12, 2), "uob", categoryId = "food"),
+                Tx("b", TxKind.SPEND, 1_000, at(2026, 12, 3), "ibkr", categoryId = "food"),
+            ),
+        )
+        assertEquals(1_000L + 1_348L, ledger.spent(s, p))
+        assertEquals(1_000L, ledger.spent(s, p, "ibkr"))
+        assertEquals(2_348L, ledger.byCategory(s, p).first().second)
     }
 }

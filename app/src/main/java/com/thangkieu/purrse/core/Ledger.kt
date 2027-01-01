@@ -50,15 +50,31 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
     fun delta(tx: Tx, accountId: String): Long = when (tx.kind) {
         TxKind.SPEND -> if (tx.accountId == accountId) -tx.amount else 0
         TxKind.INCOME, TxKind.OPENING, TxKind.UNTRACKED -> if (tx.accountId == accountId) tx.amount else 0
-        TxKind.TRANSFER -> (if (tx.accountId == accountId) -tx.amount else 0) + (if (tx.toAccountId == accountId) tx.amount else 0)
+        TxKind.TRANSFER -> (if (tx.accountId == accountId) -tx.amount else 0) + (if (tx.toAccountId == accountId) (tx.toAmount ?: tx.amount) else 0)
     }
+
+    // ---- Currencies ----
+
+    fun currencyOf(s: Store, accountId: String?): String = s.accounts.firstOrNull { it.id == accountId }?.currency ?: Currencies.SGD
+
+    /** An amount of one account's currency in SGD. 0 while no rate is known for it yet. */
+    fun toSgd(s: Store, cents: Long, accountId: String?): Long =
+        Currencies.convert(s.settings.rates, cents, currencyOf(s, accountId), Currencies.SGD) ?: 0
+
+    /** A transaction's amount in SGD, by the currency of the account it left or came into. */
+    fun sgd(s: Store, tx: Tx): Long = toSgd(s, tx.amount, tx.accountId)
+
+    /** Accounts whose currency has no rate yet, so they are left out of SGD totals. */
+    fun missingRates(s: Store): List<String> =
+        s.accounts.map { it.currency }.distinct().filter { Currencies.sgdPerUnit(s.settings.rates, it) == null }
 
     fun balance(s: Store, accountId: String): Long = s.txs.sumOf { delta(it, accountId) }
 
     fun lastUpdated(s: Store, accountId: String): Long? =
         s.txs.filter { it.accountId == accountId || it.toAccountId == accountId }.maxOfOrNull { it.time }
 
-    fun total(s: Store): Long = s.accounts.sumOf { balance(s, it.id) }
+    /** Every account's balance together, in SGD. */
+    fun total(s: Store): Long = s.accounts.sumOf { toSgd(s, balance(s, it.id), it.id) }
 
     /** Saves the gap between the estimate and the real balance as untracked. Returns the store unchanged when there is no gap. */
     fun setRealBalance(s: Store, accountId: String, real: Long, now: Long, id: String): Store {
@@ -73,10 +89,14 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
     fun spends(s: Store, p: Period): List<Tx> = s.txs.filter { it.kind == TxKind.SPEND && it.time >= p.start && it.time < p.end }
 
     fun spent(s: Store, p: Period, accountId: String? = null): Long =
-        spends(s, p).filter { accountId == null || it.accountId == accountId }.sumOf { it.amount }
+        if (accountId != null) spends(s, p).filter { it.accountId == accountId }.sumOf { it.amount }
+        else spends(s, p).sumOf { sgd(s, it) }
+
+    /** Money in from outside during [p], in SGD. */
+    fun moneyIn(s: Store, p: Period): Long = s.txs.filter { it.kind == TxKind.INCOME && it.time >= p.start && it.time < p.end }.sumOf { sgd(s, it) }
 
     fun byCategory(s: Store, p: Period): List<Pair<Category?, Long>> {
-        val sums = spends(s, p).groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { it.amount } }
+        val sums = spends(s, p).groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { sgd(s, it) } }.filterValues { it > 0 }
         return sums.map { (id, v) -> s.categories.firstOrNull { it.id == id } to v }.sortedByDescending { it.second }
     }
 
@@ -97,7 +117,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
             out += NeedItem("inbox", "${s.inbox.size} alert${if (s.inbox.size == 1) "" else "s"} to check", "Purrse wasn't sure how to read ${if (s.inbox.size == 1) "it" else "them"}", NeedKind.INBOX, null)
         }
         s.txs.filter { it.checkAmount }.forEach {
-            out += NeedItem("check:${it.id}", "Check the ${it.merchant} amount", "${Money.format(it.amount)} was added as a recurring payment", NeedKind.CHECK_AMOUNT, it.id)
+            out += NeedItem("check:${it.id}", "Check the ${it.merchant} amount", "${Money.format(it.amount, currencyOf(s, it.accountId))} was added as a recurring payment", NeedKind.CHECK_AMOUNT, it.id)
         }
         s.txs.filter { it.time >= p.start && isWrongAccount(s, it) }.forEach { tx ->
             val acc = s.accounts.first { it.id == tx.accountId }
@@ -106,7 +126,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
         }
         s.txs.filter { it.kind == TxKind.TRANSFER && (it.toAccountId == null || it.accountId == null) && it.time >= p.start - 31L * DAY }.forEach {
             val known = s.accounts.firstOrNull { a -> a.id == (it.accountId ?: it.toAccountId) }?.name ?: "an account"
-            val title = if (it.toAccountId == null) "Where did ${Money.format(it.amount)} from $known go?" else "Where did ${Money.format(it.amount)} into $known come from?"
+            val title = if (it.toAccountId == null) "Where did ${Money.format(it.amount, currencyOf(s, it.accountId ?: it.toAccountId))} from $known go?" else "Where did ${Money.format(it.amount, currencyOf(s, it.accountId ?: it.toAccountId))} into $known come from?"
             out += NeedItem("side:${it.id}", title, "Pick the other account, or call it spending or income", NeedKind.UNKNOWN_SIDE, it.id)
         }
         s.accounts.filter { it.monthlyLimit != null && it.monthlyLimit > 0 }.forEach { a ->
@@ -114,7 +134,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
             val key = "limit:${a.id}:${p.ym}"
             if (used * 10 >= a.monthlyLimit!! * 9 && key !in s.dismissed) {
                 val pct = (used * 100 / a.monthlyLimit)
-                out += NeedItem(key, "${a.name} is at $pct% of its limit", "${Money.short(used)} of ${Money.short(a.monthlyLimit)} this month", NeedKind.LIMIT, a.id)
+                out += NeedItem(key, "${a.name} is at $pct% of its limit", "${Money.short(used, a.currency)} of ${Money.short(a.monthlyLimit, a.currency)} this month", NeedKind.LIMIT, a.id)
             }
         }
         return out
@@ -125,7 +145,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
         val p = period(ym)
         val d = day.coerceIn(1, ym.lengthOfMonth())
         val end = ym.atDay(d).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        return s.txs.filter { it.kind == TxKind.SPEND && it.time >= p.start && it.time < minOf(end, p.end) }.sumOf { it.amount }
+        return s.txs.filter { it.kind == TxKind.SPEND && it.time >= p.start && it.time < minOf(end, p.end) }.sumOf { sgd(s, it) }
     }
 
     /**
@@ -158,11 +178,11 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
         val now = byCategory(s, p).associate { it.first?.id to it.second }
         val before = byCategory(s, last).associate { it.first?.id to it.second }
         return Overview(
-            moneyIn = inMonth.filter { it.kind == TxKind.INCOME }.sumOf { it.amount },
+            moneyIn = inMonth.filter { it.kind == TxKind.INCOME }.sumOf { sgd(s, it) },
             spent = spent(s, p),
             spentLastMonth = spent(s, last),
-            moved = inMonth.filter { it.kind == TxKind.TRANSFER }.sumOf { it.amount },
-            untracked = inMonth.filter { it.kind == TxKind.UNTRACKED }.sumOf { it.amount },
+            moved = inMonth.filter { it.kind == TxKind.TRANSFER }.sumOf { sgd(s, it) },
+            untracked = inMonth.filter { it.kind == TxKind.UNTRACKED }.sumOf { sgd(s, it) },
             accountChanges = s.accounts.map { a -> a to inMonth.sumOf { delta(it, a.id) } },
             categories = cats.map { id -> Triple(s.categories.firstOrNull { it.id == id }, now[id] ?: 0, before[id] ?: 0) }
                 .sortedByDescending { it.second },
@@ -381,9 +401,10 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
             listOf(
                 Instant.ofEpochMilli(t.time).atZone(zone).format(fmt), t.kind.name.lowercase(), Money.editText(t.amount).let { if (t.amount < 0) "-" + Money.editText(-t.amount) else it },
                 acc(t.accountId), acc(t.toAccountId), t.merchant, s.categories.firstOrNull { it.id == t.categoryId }?.name ?: "", t.note,
+                currencyOf(s, t.accountId), t.toAmount?.let { Money.editText(it) } ?: "",
             ).joinToString(",") { esc(it) }
         }
-        return (listOf("date,kind,amount,account,to_account,where,category,note") + rows).joinToString("\n") + "\n"
+        return (listOf("date,kind,amount,account,to_account,where,category,note,currency,amount_received") + rows).joinToString("\n") + "\n"
     }
 
     companion object {

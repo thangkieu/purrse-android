@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thangkieu.purrse.R
 import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.format
+import com.thangkieu.purrse.core.short
 import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.core.TxKind
 import com.thangkieu.purrse.data.Covers
@@ -126,6 +128,7 @@ sealed interface Screen {
     /** Spending by category in a month, as "2027-01". */
     data class CategorySpend(val ym: String) : Screen
     data class CategoryTxs(val catId: String?, val ym: String) : Screen
+    data object Rates : Screen
 }
 
 class Nav(val push: (Screen) -> Unit, val back: () -> Unit)
@@ -218,6 +221,7 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
                 is Screen.AccountDetail -> AccountDetailScreen(repo, s, screen.id, nav, appToast, openTxSheet)
                 is Screen.CategorySpend -> CategorySpendScreen(repo, s, screen.ym, nav)
                 is Screen.CategoryTxs -> CategoryTxsScreen(repo, s, screen.catId, screen.ym, nav, openTxSheet)
+                Screen.Rates -> RatesScreen(repo, s, nav, appToast)
             }
         }
     }
@@ -313,9 +317,9 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
             val headerH = with(density) { (maxH.toPx() - folded).toDp() }
             val p = repo.ledger.period(ym)
             val (label, value) = when (tab) {
-                Tab.ACCOUNTS -> "Across all accounts (estimated)" to Money.format(repo.ledger.total(s))
+                Tab.ACCOUNTS -> (if (s.accounts.any { it.currency != com.thangkieu.purrse.core.Currencies.SGD }) "Across all accounts, in SGD" else "Across all accounts (estimated)") to Money.format(repo.ledger.total(s))
                 Tab.TRANSACTIONS -> "Spent in ${monthName(ym)}" to Money.format(repo.ledger.spent(s, p))
-                Tab.FLOW -> "Moved in ${monthName(ym)}" to Money.format(s.txs.filter { it.kind == TxKind.TRANSFER && it.time >= p.start && it.time < p.end }.sumOf { it.amount })
+                Tab.FLOW -> "Moved in ${monthName(ym)}" to Money.format(s.txs.filter { it.kind == TxKind.TRANSFER && it.time >= p.start && it.time < p.end }.sumOf { repo.ledger.sgd(s, it) })
                 Tab.SETTINGS -> "Settings" to "${s.accounts.size} accounts"
             }
             CoverHeader(
