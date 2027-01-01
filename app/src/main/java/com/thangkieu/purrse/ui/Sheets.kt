@@ -88,9 +88,11 @@ fun FixedSheet(title: String, onClose: () -> Unit, content: @Composable ColumnSc
         val density = androidx.compose.ui.platform.LocalDensity.current
         val windowH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
         val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // The sheet adds the navigation bar's height under its content, so take it off too, or the gap disappears.
+        val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Back closes it. This sits inside the sheet, because the sheet has its own window that gets the Back press.
         androidx.activity.compose.BackHandler(onBack = onClose)
-        Column(Modifier.fillMaxWidth().height(windowH - statusTop - 24.dp).imePadding()) {
+        Column(Modifier.fillMaxWidth().height(windowH - statusTop - navBottom - 40.dp).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
