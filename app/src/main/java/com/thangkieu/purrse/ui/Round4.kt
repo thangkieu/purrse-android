@@ -561,6 +561,7 @@ fun taggedExample(p: Pattern): AnnotatedString {
 fun TaggedText(text: AnnotatedString) {
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val tags = remember(text) { text.getStringAnnotations("tag", 0, text.length) }
+    val fontSize = MaterialTheme.typography.bodyMedium.fontSize
     Text(
         text, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp), maxLines = 3, overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout = it },
@@ -580,8 +581,11 @@ fun TaggedText(text: AnnotatedString) {
                     if (s >= e) continue
                     val left = l.getHorizontalPosition(s, true)
                     val right = l.getHorizontalPosition(e, true).let { if (line != last) l.getLineRight(line) else it }
-                    val top = l.getLineTop(line) + 1.dp.toPx()
-                    val bottom = l.getLineBottom(line) - 1.dp.toPx()
+                    // Every box is the same height, set from the text size around the baseline, so lines match.
+                    val fontPx = fontSize.toPx()
+                    val baseline = l.getLineBaseline(line)
+                    val top = baseline - fontPx * 1.02f
+                    val bottom = baseline + fontPx * 0.34f
                     drawRoundRect(color, androidx.compose.ui.geometry.Offset(minOf(left, right), top), androidx.compose.ui.geometry.Size(kotlin.math.abs(right - left), bottom - top), radius)
                 }
             }
