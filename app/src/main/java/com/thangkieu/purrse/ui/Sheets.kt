@@ -88,6 +88,8 @@ fun FixedSheet(title: String, onClose: () -> Unit, content: @Composable ColumnSc
         val density = androidx.compose.ui.platform.LocalDensity.current
         val windowH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
         val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // Back closes it. This sits inside the sheet, because the sheet has its own window that gets the Back press.
+        androidx.activity.compose.BackHandler(onBack = onClose)
         Column(Modifier.fillMaxWidth().height(windowH - statusTop - 24.dp).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -100,7 +102,6 @@ fun FixedSheet(title: String, onClose: () -> Unit, content: @Composable ColumnSc
             }
         }
     }
-    androidx.activity.compose.BackHandler(onBack = onClose)
 }
 
 // ---------------- One transaction ----------------

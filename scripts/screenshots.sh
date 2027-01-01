@@ -35,7 +35,8 @@ down; down
 tap 'text="Transactions"' noscroll && shot 05-transactions
 tap 'See all' noscroll && { shot 06-categories; back; }
 # The edit form closes only with its X, not with Back.
-tap 'Kopitiam' && { shot 07-transaction; tap 'content-desc="Close"' noscroll; }
+# Back should close the edit form; the script checks that Money flow is reachable after it.
+tap 'Kopitiam' && { shot 07-transaction; back; }
 down; down
 tap 'text="Money flow"' noscroll && shot 08-money-flow
 tap 'text="Settings"' noscroll && shot 09-settings
