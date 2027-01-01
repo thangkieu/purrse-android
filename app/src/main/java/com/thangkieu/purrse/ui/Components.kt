@@ -204,9 +204,10 @@ fun Field(
     keyboard: KeyboardType = KeyboardType.Text,
     minLines: Int = 1,
     placeholder: String? = null,
+    multiLine: Boolean = minLines > 1,
 ) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = minLines == 1, minLines = minLines,
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = !multiLine, minLines = minLines, maxLines = if (multiLine) 6 else 1,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard), shape = FieldShape, modifier = modifier.fillMaxWidth(),
         placeholder = placeholder?.let { { Text(it) } },
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(

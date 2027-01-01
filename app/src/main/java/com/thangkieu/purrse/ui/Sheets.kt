@@ -177,7 +177,7 @@ private fun TxEditor(s: Store, t: Tx, onSave: (Tx) -> Unit, onDelete: () -> Unit
     if (kind == TxKind.TRANSFER && to != null && fromCur != toCur) ReceivedField(s, Money.parse(amount), fromCur, toCur, received) { received = it }
     if (kind == TxKind.SPEND) PickField("Category", categoryPicks(s), cat, { cat = it })
     DateTimeField("Date", time, { time = it })
-    Field(note, { note = it }, "Note", placeholder = "Add a note")
+    Field(note, { note = it }, "Note", placeholder = "Add a note", multiLine = true)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         Button(onClick = {
@@ -226,7 +226,7 @@ fun AddSheet(repo: Repo, s: Store, toast: (String) -> Unit, onClose: () -> Unit)
         }
         if (kind == TxKind.SPEND) PickField("Category", categoryPicks(s), cat, { cat = it })
         DateTimeField("Date", time, { time = it })
-        Field(note, { note = it }, "Note (optional)")
+        Field(note, { note = it }, "Note (optional)", multiLine = true)
         Button(
             onClick = {
                 val a = cents ?: return@Button
