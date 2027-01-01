@@ -137,7 +137,7 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
     LaunchedEffect(openTx) {
         if (openTx != null) {
             while (stack.size > 1) stack.removeAt(stack.lastIndex)
-            sheet = Sheet.TxDetail(openTx)
+            if (openTx == com.thangkieu.purrse.MainActivity.INBOX) { sheet = null; stack.add(Screen.Inbox) } else sheet = Sheet.TxDetail(openTx)
             onOpened()
         }
     }

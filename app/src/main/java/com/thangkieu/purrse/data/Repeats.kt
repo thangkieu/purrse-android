@@ -29,6 +29,7 @@ class PurrseApplication : Application() {
         nm.createNotificationChannel(NotificationChannel(Repeats.CHANNEL, "Recurring payments", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "When Purrse adds a monthly or yearly recurring payment"
         })
+        Notifier.channels(this)
         Repeats.schedule(this)
     }
 }

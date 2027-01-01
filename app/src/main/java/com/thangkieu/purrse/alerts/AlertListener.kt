@@ -12,6 +12,7 @@ import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.data.Repo
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /**
  * Reads the notifications of the bank apps the user picked in Settings. Alerts are read on the phone and only
@@ -63,21 +64,27 @@ class AlertListener : NotificationListenerService() {
         fun handle(context: Context, pkg: String, label: String, text: String, time: Long) {
             val repo = Repo.get(context)
             val guess = AlertReader.guess(text) ?: return
-            repo.launchUpdate { s ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                var before: Store? = null
+                val after = repo.update { s -> before = s; read(s, repo, pkg, label, text, time, guess) }
+                before?.let { com.thangkieu.purrse.data.Notifier.afterAlert(context, it, after) }
+            }
+        }
+
+        private fun read(s: Store, repo: Repo, pkg: String, label: String, text: String, time: Long, guess: com.thangkieu.purrse.core.Guess): Store = run {
                 var st = s
                 // Remember apps that post amounts, so Settings can offer them.
                 if (pkg.isNotEmpty() && pkg !in st.settings.seenApps) {
                     st = st.copy(settings = st.settings.copy(seenApps = st.settings.seenApps + (pkg to label)))
                 }
-                if (pkg in st.settings.ignoredApps) return@launchUpdate st
+                if (pkg in st.settings.ignoredApps) return@run st
                 if (pkg.isNotEmpty() && pkg !in st.settings.alertApps) {
                     // An app not picked yet: ask once in the inbox whether it's a bank.
-                    if (st.inbox.any { it.app == pkg && it.newApp }) return@launchUpdate st
-                    return@launchUpdate st.copy(inbox = st.inbox + PendingAlert(Repo.newId(), pkg, label, text, time, guess, newApp = true))
+                    if (st.inbox.any { it.app == pkg && it.newApp }) return@run st
+                    return@run st.copy(inbox = st.inbox + PendingAlert(Repo.newId(), pkg, label, text, time, guess, newApp = true))
                 }
                 ingest(st, repo, pkg, label, text, time, guess)
             }
-        }
 
         fun ingest(s: Store, repo: Repo, pkg: String, label: String, text: String, time: Long, guess: com.thangkieu.purrse.core.Guess?): Store {
             val reading = AlertReader.read(text, pkg, s.patterns)

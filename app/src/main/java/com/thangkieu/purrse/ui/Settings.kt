@@ -593,6 +593,19 @@ fun AlertsSettings(repo: Repo, s: Store, nav: Nav) {
             Gap(8.dp)
             FilledTonalButton(onClick = { nav.push(Screen.BankApps) }, shapes = ButtonDefaults.shapes()) { Text("Pick bank apps") }
         }
+        SectionCard(title = "Purrse's own notifications") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Alerts to check"); Muted("When an alert arrives that Purrse can't read yet, or from an app you haven't picked") }
+                Switch(s.settings.notifyAlerts, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(notifyAlerts = v)) } })
+            }
+            Gap(8.dp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("New transactions"); Muted("When Purrse writes a transaction from a bank alert") }
+                Switch(s.settings.notifyTxs, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(notifyTxs = v)) } })
+            }
+            Gap(4.dp)
+            Muted("On the lock screen these show only \"New transaction\" or \"An alert to check\", without the amount.")
+        }
         SectionCard(title = "Merge duplicates") {
             Muted("The same amount from the same account within this time counts once, for banks that send both an app alert and an email.")
             Gap(8.dp)

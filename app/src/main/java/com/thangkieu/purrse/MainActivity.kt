@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openTx.value = intent.getStringExtra(EXTRA_TX)
+        openTx.value = target(intent)
         setContent {
             val s by com.thangkieu.purrse.data.Repo.get(this).store.collectAsStateWithLifecycle()
             PurrseTheme(s.settings.theme) {
@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_TX)?.let { openTx.value = it }
+        target(intent)?.let { openTx.value = it }
     }
 
     override fun onStart() {
@@ -51,7 +51,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { Repeats.run(applicationContext) }
     }
 
+    private fun target(i: Intent): String? = i.getStringExtra(EXTRA_TX) ?: i.getStringExtra(OPEN_INBOX)?.let { INBOX }
+
     companion object {
         const val EXTRA_TX = "tx"
+        const val OPEN_INBOX = "inbox"
+        /** Stands for "open Alerts to check" in place of a transaction id. */
+        const val INBOX = "\u0000inbox"
     }
 }

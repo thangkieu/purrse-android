@@ -186,6 +186,10 @@ data class Settings(
     val mergeMinutes: Int = 5,
     /** "light", "dark" or "system". */
     val theme: String = "light",
+    /** Post a notification when an alert needs checking. */
+    val notifyAlerts: Boolean = true,
+    /** Post a notification when Purrse writes a transaction from an alert. */
+    val notifyTxs: Boolean = true,
     val lastBackup: Long? = null,
 )
 
