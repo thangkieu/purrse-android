@@ -356,9 +356,10 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
                 start += sweep
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Muted(if (picked) "This category" else "Total")
-            Text(Money.short(if (picked) slices.filter { it.first == selected }.sumOf { it.third } else total.toLong()), style = MaterialTheme.typography.titleMedium)
+        // The cover already shows the month's total, so the middle stays empty until a slice is tapped.
+        if (picked) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Muted("This category")
+            Text(Money.short(slices.filter { it.first == selected }.sumOf { it.third }), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
