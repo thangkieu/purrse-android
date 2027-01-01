@@ -2,6 +2,8 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -291,10 +293,19 @@ fun <T> PickList(picks: List<Pick<T>>, isSelected: (T) -> Boolean, multi: Boolea
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().padding(4.dp, 0.dp, 4.dp, 8.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
                 leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search") },
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor()),
             )
         }
-        items(shown, key = { it.value.toString() + it.label }) { p ->
-            Box(Modifier.animateItem()) { PickRow(p, isSelected(p.value), multi) { onClick(p.value) } }
+        // The choices sit in one white card, like the rest of the app's lists.
+        itemsIndexed(shown, key = { _, p -> p.value.toString() + p.label }) { i, p ->
+            val top = if (i == 0) 24.dp else 0.dp
+            val bottom = if (i == shown.lastIndex) 24.dp else 0.dp
+            Box(
+                Modifier.animateItem().fillMaxWidth()
+                    .background(cardColor(), RoundedCornerShape(top, top, bottom, bottom))
+                    .padding(horizontal = 6.dp)
+                    .padding(top = if (i == 0) 6.dp else 0.dp, bottom = if (i == shown.lastIndex) 6.dp else 0.dp),
+            ) { PickRow(p, isSelected(p.value), multi) { onClick(p.value) } }
         }
         if (onAdd != null) item {
             TextButton(onClick = onAdd, modifier = Modifier.padding(top = 4.dp)) { Icon(Icons.Filled.Add, null); HGap(6.dp); Text(addLabel) }
