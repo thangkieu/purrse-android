@@ -588,6 +588,7 @@ object LineIcons {
     val Sun = lineIcon("Sun", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z", "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4 -1.4")
     val Image = lineIcon("Image", "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z", "M7.4 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z", "M5 17l5 -4l4 3l2 -2l3 3")
     val Book = lineIcon("Book", "M5 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0 -2 -2H5zM19 5h-4a2 2 0 0 0 -2 2v12a2 2 0 0 1 2 -2h4z")
+    val Trash = lineIcon("Trash", "M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2 -2l1 -12M9 7V5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v2")
     val Pencil = lineIcon("Pencil", "M4 20l1 -4l10.5 -10.5a2.1 2.1 0 0 1 3 3l-10.5 10.5z")
     val Download = lineIcon("Download", "M12 4v11M7.5 10.5l4.5 4.5l4.5 -4.5M5 20h14")
     val Upload = lineIcon("Upload", "M12 15v-11M7.5 8.5l4.5 -4.5l4.5 4.5M5 20h14")

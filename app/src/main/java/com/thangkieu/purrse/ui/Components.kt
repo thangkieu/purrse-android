@@ -298,13 +298,8 @@ fun <T> PickList(picks: List<Pick<T>>, isSelected: (T) -> Boolean, multi: Boolea
         }
         // The choices sit in one white card, like the rest of the app's lists.
         itemsIndexed(shown, key = { _, p -> p.value.toString() + p.label }) { i, p ->
-            val top = if (i == 0) 24.dp else 0.dp
-            val bottom = if (i == shown.lastIndex) 24.dp else 0.dp
             Box(
-                Modifier.animateItem().fillMaxWidth()
-                    .background(cardColor(), RoundedCornerShape(top, top, bottom, bottom))
-                    .padding(horizontal = 6.dp)
-                    .padding(top = if (i == 0) 6.dp else 0.dp, bottom = if (i == shown.lastIndex) 6.dp else 0.dp),
+                Modifier.animateItem().listCard(i, shown.lastIndex),
             ) { PickRow(p, isSelected(p.value), multi) { onClick(p.value) } }
         }
         if (onAdd != null) item {
@@ -413,7 +408,7 @@ fun IconPickField(icon: String?, name: String, color: String, onChange: (String?
                 items(IconSet.all, key = { it.name }) { s ->
                     val chosen = icon == "set:${s.name}"
                     Column(
-                        Modifier.clip(RoundedCornerShape(16.dp)).clickable { onChange("set:${s.name}"); open = false }
+                        Modifier.clip(RoundedCornerShape(16.dp)).background(cardColor()).clickable { onChange("set:${s.name}"); open = false }
                             .then(if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier).padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -483,3 +478,14 @@ fun whenText(time: Long, now: Long = System.currentTimeMillis()): String {
 }
 
 fun updatedText(time: Long?): String = if (time == null) "No updates yet" else "Updated ${whenText(time).replaceFirstChar { it.lowercase() }}"
+
+/** One row of a list drawn as a single white card: the first row rounds the top, the last rounds the bottom. */
+@Composable
+fun Modifier.listCard(index: Int, lastIndex: Int): Modifier {
+    val top = if (index == 0) 24.dp else 0.dp
+    val bottom = if (index == lastIndex) 24.dp else 0.dp
+    return fillMaxWidth()
+        .background(cardColor(), RoundedCornerShape(top, top, bottom, bottom))
+        .padding(horizontal = 6.dp)
+        .padding(top = if (index == 0) 6.dp else 0.dp, bottom = if (index == lastIndex) 6.dp else 0.dp)
+}

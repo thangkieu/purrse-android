@@ -2,6 +2,7 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -255,7 +256,7 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
     val digits = last4.split(',', ' ').map { it.trim() }.filter { it.length == 4 && it.all(Char::isDigit) }
 
     InnerScreen(if (old == null) "Add account" else "Edit account", nav, actions = {
-        if (old != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete") }
+        if (old != null) MoreMenu(listOf(MenuItem("Delete account", LineIcons.Trash) { confirmDelete = true }))
     }) {
         IconPickField(icon, name.ifBlank { "?" }, color) { icon = it }
         Field(name, { name = it }, "Name", placeholder = "UOB One")
@@ -460,7 +461,7 @@ fun RepeatEditScreen(repo: Repo, s: Store, nav: Nav, id: String?) {
     var varies by remember { mutableStateOf(old?.amountCanChange ?: false) }
     val dayN = day.toIntOrNull()?.takeIf { it in 1..31 }
     InnerScreen(if (old == null) "Add recurring" else "Edit recurring", nav, actions = {
-        if (old != null) IconButton(onClick = { repo.launchUpdate { st -> st.copy(repeats = st.repeats.filter { it.id != old.id }) }; nav.back() }) { Icon(Icons.Filled.Delete, "Delete") }
+        if (old != null) MoreMenu(listOf(MenuItem("Delete recurring", LineIcons.Trash) { repo.launchUpdate { st -> st.copy(repeats = st.repeats.filter { it.id != old.id }) }; nav.back() }))
     }) {
         Field(name, { name = it }, "Name", placeholder = "Singtel")
         AmountField(amount, { amount = it })
@@ -704,10 +705,10 @@ fun BankAppsScreen(repo: Repo, s: Store, nav: Nav) {
                 Gap(8.dp)
                 if (installed == null) Muted("Loading your apps…")
             }
-            items(shown, key = { it.first }) { (pkg, label) ->
+            itemsIndexed(shown, key = { _, app -> app.first }) { i, (pkg, label) ->
                 val on = pkg in s.settings.alertApps
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { setApp(repo, pkg, label, !on) }.padding(vertical = 6.dp, horizontal = 4.dp),
+                    Modifier.listCard(i, shown.lastIndex).clip(RoundedCornerShape(16.dp)).clickable { setApp(repo, pkg, label, !on) }.padding(vertical = 6.dp, horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppIcon(pkg, label, 40.dp)
