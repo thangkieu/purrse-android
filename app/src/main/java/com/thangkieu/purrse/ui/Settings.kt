@@ -3,6 +3,22 @@
 package com.thangkieu.purrse.ui
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.thangkieu.purrse.core.Pattern
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -114,12 +130,18 @@ fun SettingsScreen(repo: Repo, s: Store, nav: Nav) {
     var access by remember { mutableStateOf(AlertListener.hasAccess(context)) }
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
     InnerScreen("Settings", nav) {
+        SectionCard(title = "Look") {
+            Label("Theme")
+            Segmented(listOf("light" to "Light", "dark" to "Dark", "system" to "System"), s.settings.theme, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(theme = v)) } })
+            Gap(8.dp)
+            NavRow("Cover photos", "Photos or videos at the top. Tap for the next one.") { nav.push(Screen.Covers) }
+        }
         SectionCard(title = "Set up once") {
             NavRow("Accounts and cards", "${s.accounts.size} · job, limit, card digits") { nav.push(Screen.Accounts) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             NavRow("Categories", "${s.categories.size} · add, rename, recolour, merge") { nav.push(Screen.Categories) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Repeats", "${s.repeats.size} · monthly or yearly payments") { nav.push(Screen.Repeats) }
+            NavRow("Recurring", "${s.repeats.size} · monthly or yearly payments") { nav.push(Screen.Repeats) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             NavRow("Monthly plan", "${s.plan.size} · salary and usual moves") { nav.push(Screen.Plan) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -128,14 +150,14 @@ fun SettingsScreen(repo: Repo, s: Store, nav: Nav) {
         SectionCard(title = "Reading alerts") {
             NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts") { nav.push(Screen.Alerts) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Bank apps", "${s.settings.alertApps.size} picked") { nav.push(Screen.Alerts) }
+            NavRow("Bank apps", "${s.settings.alertApps.size} picked from your phone's apps") { nav.push(Screen.BankApps) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Learned wordings", "${s.patterns.size}") { nav.push(Screen.Patterns) }
+            NavRow("Alert wordings", "${s.patterns.size} · edit, import or export") { nav.push(Screen.Patterns) }
         }
         SectionCard(title = "Your data") {
             InfoRow("Stored", "On this phone only")
             InfoRow("Last backup", s.settings.lastBackup?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Never")
-            NavRow("Backup, restore and export") { nav.push(Screen.Data) }
+            NavRow("Backup file, restore and export") { nav.push(Screen.Data) }
             Muted("No bank logins. Purrse only reads the alerts your banks already send.")
         }
         Credit()
@@ -157,13 +179,14 @@ fun Credit() {
 // ---------------- Accounts ----------------
 
 @Composable
-fun AccountsSettings(s: Store, nav: Nav) {
+fun AccountsSettings(repo: Repo, s: Store, nav: Nav) {
     InnerScreen("Accounts and cards", nav, fab = { AddFab("Add account") { nav.push(Screen.AccountEdit(null)) } }) {
         if (s.accounts.isEmpty()) Muted("No accounts yet. Add each bank account, credit card, cash and investment account you want to follow.")
+        else Muted("To change the order, tap Arrange on the Accounts tab.")
         s.accounts.sortedBy { it.order }.forEach { a ->
             SectionCard {
                 Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.AccountEdit(a.id)) }, verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(a.name, parseColor(a.color))
+                    ItemIcon(a.icon, a.name, parseColor(a.color))
                     HGap()
                     Column(Modifier.weight(1f)) {
                         Text(a.name, style = MaterialTheme.typography.bodyLarge)
@@ -184,6 +207,7 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
     var type by remember { mutableStateOf(old?.type ?: AccountType.BANK) }
     var job by remember { mutableStateOf(old?.job ?: "") }
     var color by remember { mutableStateOf(old?.color ?: Defaults.colors[s.accounts.size % Defaults.colors.size]) }
+    var icon by remember { mutableStateOf(old?.icon) }
     var last4 by remember { mutableStateOf(old?.last4?.joinToString(", ") ?: "") }
     var billFrom by remember { mutableStateOf(old?.billFromId) }
     var limit by remember { mutableStateOf(old?.monthlyLimit?.let { Money.editText(it) } ?: "") }
@@ -196,26 +220,25 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
     InnerScreen(if (old == null) "Add account" else "Edit account", nav, actions = {
         if (old != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete") }
     }) {
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name, like UOB One") }, singleLine = true)
-        Label("Kind")
-        Segmented(AccountType.entries.map { it to typeLabel(it) }, type, { type = it; if (it == AccountType.INVEST) alerts = false })
-        Label("Its job")
-        PickChips(Defaults.jobs.map { it to it }, job, { job = it })
-        OutlinedTextField(job, { job = it }, Modifier.fillMaxWidth(), label = { Text("Or in your words") }, singleLine = true)
+        IconPickField(icon, name.ifBlank { "?" }, color) { icon = it }
+        Field(name, { name = it }, "Name", placeholder = "UOB One")
+        PickField("Kind", AccountType.entries.map { Pick(it, typeLabel(it)) }, type, { type = it; if (it == AccountType.INVEST) alerts = false })
+        var customJob by remember { mutableStateOf(job.isNotEmpty() && job !in Defaults.jobs) }
+        PickField(
+            "Its job", Defaults.jobs.map { Pick(it, it) } + Pick(CUSTOM, "In my own words"), if (customJob) CUSTOM else job.ifEmpty { null },
+            { v -> if (v == CUSTOM) { customJob = true } else { customJob = false; job = v } },
+        )
+        AnimatedVisibility(customJob) { Field(job, { job = it }, "Its job, in your words") }
         Label("Colour")
         ColorPicker(color) { color = it }
-        Label("Last four digits of its cards or account number")
-        OutlinedTextField(last4, { last4 = it }, Modifier.fillMaxWidth(), placeholder = { Text("4821, 0917") }, singleLine = true)
+        Field(last4, { last4 = it }, "Last four digits of its cards or account", placeholder = "4821, 0917")
         Muted("Alerts with these digits are counted here. Separate several with commas.")
         if (type == AccountType.CARD) {
-            Label("Bill paid from")
-            PickChips(s.accounts.filter { it.id != id && it.type != AccountType.CARD }.map { it.id to it.name }, billFrom, { billFrom = it })
+            PickField("Bill paid from", s.accounts.filter { it.id != id && it.type != AccountType.CARD }.map { Pick(it.id, it.name, it.icon, it.color) }, billFrom, { billFrom = it })
             Muted("Paying the card bill counts as a move between your accounts, not as spending.")
         }
-        Label("Monthly spending limit (optional)")
-        AmountField(limit, { limit = it }, label = "Limit (S$)")
-        Label("Meant for (optional)")
-        MultiChips(s.categories.sortedBy { it.order }.map { it.id to it.name }, meant) { c -> meant = if (c in meant) meant - c else meant + c }
+        AmountField(limit, { limit = it }, label = "Monthly spending limit (optional, S$)")
+        MultiPickField("Meant for (optional)", categoryPicks(s), meant, { meant = it })
         Muted("A payment in another category from this account shows under Needs you.")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -224,14 +247,11 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
             }
             Switch(alerts, { alerts = it })
         }
-        if (old == null) {
-            Label(if (type == AccountType.CARD) "What you owe now (optional)" else "Balance now (optional)")
-            AmountField(opening, { opening = it }, label = "S$")
-        }
+        if (old == null) AmountField(opening, { opening = it }, label = if (type == AccountType.CARD) "What you owe now (optional, S$)" else "Balance now (optional, S$)")
         Button(
             onClick = {
                 val acc = Account(
-                    id = old?.id ?: Repo.newId(), name = name.trim(), type = type, job = job.trim(), color = color, last4 = digits,
+                    id = old?.id ?: Repo.newId(), name = name.trim(), type = type, job = job.trim(), color = color, icon = icon, last4 = digits,
                     billFromId = if (type == AccountType.CARD) billFrom else null, monthlyLimit = Money.parse(limit)?.takeIf { it > 0 },
                     meantFor = meant.toList(), sendsAlerts = alerts, order = old?.order ?: (s.accounts.maxOfOrNull { it.order } ?: -1) + 1,
                 )
@@ -264,47 +284,31 @@ fun CategoriesScreen(repo: Repo, s: Store, nav: Nav) {
     var editing by remember { mutableStateOf<Category?>(null) }
     var deleting by remember { mutableStateOf<Category?>(null) }
     InnerScreen("Categories", nav, fab = { AddFab("Add category") { editing = Category("", "", Defaults.colors[s.categories.size % Defaults.colors.size], s.categories.size) } }) {
-        SectionCard {
-            s.categories.sortedBy { it.order }.forEachIndexed { i, c ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                val count = s.txs.count { it.categoryId == c.id }
-                Row(Modifier.fillMaxWidth().clickable { editing = c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Dot(parseColor(c.color), 14.dp)
-                    HGap()
-                    Column(Modifier.weight(1f)) {
-                        Text(c.name)
-                        Muted("$count transaction${if (count == 1) "" else "s"}")
-                    }
-                    IconButton(onClick = { deleting = c }) { Icon(Icons.Filled.Delete, "Delete ${c.name}") }
-                }
-            }
+        Muted("Tap to change. Swipe left to delete.")
+        s.categories.sortedBy { it.order }.forEach { c ->
+            key(c.id) { CategoryRow(s, c, onEdit = { editing = c }, onDelete = { deleting = c }) }
         }
-        Muted("Tap a category to rename or recolour it. Deleting one lets you move its spending into another.")
     }
     editing?.let { c ->
         var name by remember(c) { mutableStateOf(c.name) }
         var color by remember(c) { mutableStateOf(c.color) }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(if (c.id.isEmpty()) "New category" else "Edit category") },
-            text = {
-                Column {
-                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-                    Gap()
-                    ColorPicker(color) { color = it }
+        var icon by remember(c) { mutableStateOf(c.icon) }
+        FullScreen(if (c.id.isEmpty()) "New category" else "Edit category", { editing = null }, actions = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                repo.launchUpdate { st ->
+                    if (c.id.isEmpty()) st.copy(categories = st.categories + c.copy(id = Repo.newId(), name = name.trim(), color = color, icon = icon))
+                    else st.copy(categories = st.categories.map { if (it.id == c.id) it.copy(name = name.trim(), color = color, icon = icon) else it })
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
-                    repo.launchUpdate { st ->
-                        if (c.id.isEmpty()) st.copy(categories = st.categories + c.copy(id = Repo.newId(), name = name.trim(), color = color))
-                        else st.copy(categories = st.categories.map { if (it.id == c.id) it.copy(name = name.trim(), color = color) else it })
-                    }
-                    editing = null
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
-        )
+                editing = null
+            }) { Text("Save") }
+        }) { pad ->
+            Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconPickField(icon, name.ifBlank { "?" }, color) { icon = it }
+                Field(name, { name = it }, "Name")
+                Label("Colour")
+                ColorPicker(color) { color = it }
+            }
+        }
     }
     deleting?.let { c ->
         var into by remember(c) { mutableStateOf<String?>(null) }
@@ -313,18 +317,58 @@ fun CategoriesScreen(repo: Repo, s: Store, nav: Nav) {
             title = { Text("Delete ${c.name}?") },
             text = {
                 Column {
-                    Text("Move its spending, repeats and account links into:")
+                    Text("Move its spending, recurring payments, wordings and account links into:")
                     Gap(8.dp)
-                    PickChips(listOf<Pair<String?, String>>(null to "No category") + s.categories.filter { it.id != c.id }.map { it.id to it.name }, into, { into = it })
+                    PickField("Move into", listOf(Pick<String?>(null, "No category")) + categoryPicks(s).filter { it.value != c.id }.map { Pick<String?>(it.value, it.label, it.icon, it.color) }, into, { into = it })
                 }
             },
-            confirmButton = { TextButton(onClick = { repo.launchUpdate { repo.ledger.deleteCategory(it, c.id, into) }; deleting = null }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { repo.launchUpdate { repo.ledger.deleteCategory(it, c.id, into) }; deleting = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
 }
 
+/** A category that slides left to show Delete. The red shows only while it moves, and it springs back once the dialog opens. */
+@Composable
+private fun CategoryRow(s: Store, c: Category, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) onDelete(); false })
+    val count = s.txs.count { it.categoryId == c.id }
+    val shape = RoundedCornerShape(20.dp)
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        modifier = Modifier.clip(shape),
+        backgroundContent = {
+            val moving = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            Box(
+                Modifier.fillMaxSize().clip(shape).background(if (moving) MaterialTheme.colorScheme.errorContainer else Color.Transparent).padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (moving) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Delete", color = MaterialTheme.colorScheme.onErrorContainer)
+                    HGap(8.dp)
+                    Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
+        },
+    ) {
+        Surface(onClick = onEdit, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                ItemIcon(c.icon, c.name, parseColor(c.color))
+                HGap()
+                Column(Modifier.weight(1f)) {
+                    Text(c.name)
+                    Muted("$count transaction${if (count == 1) "" else "s"}")
+                }
+                Dot(parseColor(c.color), 12.dp)
+            }
+        }
+    }
+}
+
 // ---------------- Repeats ----------------
+
+private const val CUSTOM = "\u0000custom"
 
 private val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -333,12 +377,15 @@ fun RepeatsScreen(repo: Repo, s: Store, nav: Nav) {
     val now = System.currentTimeMillis()
     val monthly = s.repeats.filter { it.frequency == Frequency.MONTHLY }.sumOf { it.amount }
     val yearly = s.repeats.filter { it.frequency == Frequency.YEARLY }.sumOf { it.amount }
-    InnerScreen("Repeats", nav, fab = { AddFab("Set up a repeat") { nav.push(Screen.RepeatEdit(null)) } }) {
+    InnerScreen("Recurring", nav, fab = { AddFab("Add recurring") { nav.push(Screen.RepeatEdit(null)) } }) {
         Muted("Monthly or yearly. Set up once. On the day, Purrse adds it and lets you know. A bank alert for the same payment is merged into it.")
         if (s.repeats.isNotEmpty()) SectionCard(title = "${Money.short(monthly)}/mo · ${Money.short(yearly)}/yr") {
             s.repeats.sortedBy { repo.ledger.nextDue(it, now) }.forEachIndexed { i, r ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val rc = s.categories.firstOrNull { it.id == r.categoryId }
                 Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.RepeatEdit(r.id)) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ItemIcon(rc?.icon, r.name, parseColor(rc?.color ?: "#7A7468"), 32.dp)
+                    HGap()
                     Column(Modifier.weight(1f)) {
                         Text(r.name)
                         val d = repo.ledger.nextDue(r, now)
@@ -363,24 +410,18 @@ fun RepeatEditScreen(repo: Repo, s: Store, nav: Nav, id: String?) {
     var cat by remember { mutableStateOf(old?.categoryId ?: "bills") }
     var varies by remember { mutableStateOf(old?.amountCanChange ?: false) }
     val dayN = day.toIntOrNull()?.takeIf { it in 1..31 }
-    InnerScreen(if (old == null) "Set up a repeat" else "Edit repeat", nav, actions = {
+    InnerScreen(if (old == null) "Add recurring" else "Edit recurring", nav, actions = {
         if (old != null) IconButton(onClick = { repo.launchUpdate { st -> st.copy(repeats = st.repeats.filter { it.id != old.id }) }; nav.back() }) { Icon(Icons.Filled.Delete, "Delete") }
     }) {
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name, like Singtel") }, singleLine = true)
+        Field(name, { name = it }, "Name", placeholder = "Singtel")
         AmountField(amount, { amount = it })
         Label("How often")
         Segmented(listOf(Frequency.MONTHLY to "Monthly", Frequency.YEARLY to "Yearly"), freq, { freq = it })
-        if (freq == Frequency.YEARLY) {
-            Label("Month")
-            PickChips((1..12).map { it to monthNames[it - 1] }, month, { month = it })
-        }
-        OutlinedTextField(day, { v -> day = v.filter(Char::isDigit).take(2) }, Modifier.fillMaxWidth(), label = { Text("Day of the month") }, singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+        AnimatedVisibility(freq == Frequency.YEARLY) { PickField("Month", (1..12).map { Pick(it, monthNames[it - 1]) }, month, { month = it }) }
+        PickField("Day of the month", (1..31).map { Pick(it.toString(), ordinal(it)) }, day, { day = it })
         Muted("In shorter months, 29 to 31 fall on the last day.")
-        Label("Paid with")
-        PickChips(s.accounts.map { it.id to it.name }, acc, { acc = it })
-        Label("Category")
-        PickChips(s.categories.sortedBy { it.order }.map { it.id to it.name }, cat, { cat = it })
+        PickField("Paid with", accountPicks(s), acc, { acc = it })
+        PickField("Category", categoryPicks(s), cat, { cat = it })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Amount can change")
@@ -433,19 +474,20 @@ fun PlanScreen(repo: Repo, s: Store, nav: Nav) {
         var amount by remember(m) { mutableStateOf(if (m.amount > 0) Money.editText(m.amount) else "") }
         var day by remember(m) { mutableStateOf(m.day.toString()) }
         var label by remember(m) { mutableStateOf(m.label) }
-        val accounts = s.accounts.map<Account, Pair<String?, String>> { it.id to it.name }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(if (m.id.isEmpty()) "Add a move" else "Edit move") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Label("From")
-                    PickChips(listOf<Pair<String?, String>>(null to "Salary or outside") + accounts, from, { from = it })
-                    Label("To")
-                    PickChips(accounts.filter { it.first != from }, to, { to = it ?: "" })
+                    PickField("From", listOf(Pick<String?>(null, "Salary or outside")) + accountPicks(s).map { Pick<String?>(it.value, it.label, it.icon, it.color) }, from, { from = it })
+                    Gap(8.dp)
+                    PickField("To", accountPicks(s).filter { it.value != from }, to.ifEmpty { null }, { to = it })
+                    Gap(8.dp)
                     AmountField(amount, { amount = it })
-                    OutlinedTextField(day, { v -> day = v.filter(Char::isDigit).take(2) }, Modifier.fillMaxWidth(), label = { Text("Around which day") }, singleLine = true)
-                    OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), label = { Text("Name (optional)") }, singleLine = true)
+                    Gap(8.dp)
+                    PickField("Around which day", (1..31).map { Pick(it.toString(), ordinal(it)) }, day, { day = it })
+                    Gap(8.dp)
+                    Field(label, { label = it }, "Name (optional)")
                 }
             },
             confirmButton = {
@@ -499,9 +541,10 @@ fun GoalsScreen(repo: Repo, s: Store, nav: Nav) {
             title = { Text(if (g.id.isEmpty()) "Add a goal" else "Edit goal") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name, like SRS yearly cap") }, singleLine = true)
-                    Label("Money going into")
-                    PickChips(s.accounts.map { it.id to it.name }, acc, { acc = it })
+                    Field(name, { name = it }, "Name", placeholder = "SRS yearly cap")
+                    Gap(8.dp)
+                    PickField("Money going into", accountPicks(s), acc.ifEmpty { null }, { acc = it })
+                    Gap(8.dp)
                     AmountField(amount, { amount = it })
                     Label("Counted")
                     Segmented(listOf(GoalKind.YEARLY_CAP to "Each year", GoalKind.MONTHLY_TARGET to "Each month"), kind, { kind = it })
@@ -546,25 +589,9 @@ fun AlertsSettings(repo: Repo, s: Store, nav: Nav) {
             }
         }
         SectionCard(title = "Bank apps") {
-            val apps = (s.settings.seenApps.keys + s.settings.alertApps + s.settings.ignoredApps).distinct()
-            if (apps.isEmpty()) Muted("Once an app posts a notification with an amount, it shows here. The first alert from each app also asks you in Alerts to check.")
-            apps.forEach { pkg ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.settings.seenApps[pkg] ?: pkg)
-                        Muted(pkg)
-                    }
-                    Switch(pkg in s.settings.alertApps, { on ->
-                        repo.launchUpdate { st ->
-                            val set = st.settings
-                            st.copy(settings = set.copy(
-                                alertApps = if (on) (set.alertApps + pkg).distinct() else set.alertApps - pkg,
-                                ignoredApps = if (on) set.ignoredApps - pkg else (set.ignoredApps + pkg).distinct(),
-                            ))
-                        }
-                    })
-                }
-            }
+            Muted("${s.settings.alertApps.size} picked. Purrse reads notifications from these apps only.")
+            Gap(8.dp)
+            FilledTonalButton(onClick = { nav.push(Screen.BankApps) }, shapes = ButtonDefaults.shapes()) { Text("Pick bank apps") }
         }
         SectionCard(title = "Merge duplicates") {
             Muted("The same amount from the same account within this time counts once, for banks that send both an app alert and an email.")
@@ -582,18 +609,125 @@ fun AlertsSettings(repo: Repo, s: Store, nav: Nav) {
     if (pasting) PasteDialog { pasting = false }
 }
 
+/** Pick the bank apps from the apps on this phone. Listing launcher apps needs no extra permission. */
 @Composable
-fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
-    InnerScreen("Learned wordings", nav) {
-        if (s.patterns.isEmpty()) Muted("None yet. Teach one from Alerts to check.")
-        s.patterns.forEach { p ->
-            SectionCard(title = "${s.settings.seenApps[p.app] ?: if (p.app.isEmpty()) "Any app" else p.app} · ${directionText(p.direction)}", trailing = {
-                IconButton(onClick = { repo.launchUpdate { st -> st.copy(patterns = st.patterns.filter { it.id != p.id }) } }) { Icon(Icons.Filled.Delete, "Delete") }
-            }) {
-                Text(p.example, style = MaterialTheme.typography.bodySmall)
-                p.accountId?.let { Muted("Counted under ${accountName(s, it)}") }
+fun BankAppsScreen(repo: Repo, s: Store, nav: Nav) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val installed by produceState<List<Pair<String, String>>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(intent, 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                .filter { it.first != context.packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+        }
+    }
+    val all = (installed ?: emptyList()).toMutableList().apply {
+        (s.settings.alertApps + s.settings.seenApps.keys).distinct().forEach { pkg -> if (none { it.first == pkg }) add(pkg to (s.settings.seenApps[pkg] ?: pkg)) }
+    }
+    val seen = s.settings.seenApps.keys
+    val shown = all.filter { query.isBlank() || it.second.contains(query, true) || it.first.contains(query, true) }
+        .sortedWith(compareByDescending<Pair<String, String>> { it.first in s.settings.alertApps }.thenByDescending { it.first in seen }.thenBy { it.second.lowercase() })
+    Scaffold(topBar = { BackBar("Bank apps", nav) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+            item {
+                Muted("Tick the apps that send your bank and card alerts. Purrse reads notifications from ticked apps only, and never from the others.")
+                Gap(8.dp)
+                Field(query, { query = it }, "Search apps")
+                Gap(8.dp)
+                if (installed == null) Muted("Loading your apps…")
+            }
+            items(shown, key = { it.first }) { (pkg, label) ->
+                val on = pkg in s.settings.alertApps
+                Row(
+                    Modifier.fillMaxWidth().animateItem().clickable { setApp(repo, pkg, label, !on) }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = on, onCheckedChange = { setApp(repo, pkg, label, it) })
+                    Column(Modifier.weight(1f)) {
+                        Text(label)
+                        Muted(if (pkg in seen) "Sent a notification with an amount" else pkg)
+                    }
+                }
             }
         }
+    }
+}
+
+private fun setApp(repo: Repo, pkg: String, label: String, on: Boolean) = repo.launchUpdate { st ->
+    val set = st.settings
+    st.copy(settings = set.copy(
+        alertApps = if (on) (set.alertApps + pkg).distinct() else set.alertApps - pkg,
+        ignoredApps = if (on) set.ignoredApps - pkg else set.ignoredApps,
+        seenApps = if (on && pkg !in set.seenApps) set.seenApps + (pkg to label) else set.seenApps,
+    ), inbox = if (on) st.inbox.map { if (it.app == pkg) it.copy(newApp = false) else it } else st.inbox)
+}
+
+private val wordingJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false; prettyPrint = true }
+
+@Composable
+fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<Pattern?>(null) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            // Wordings only point at an account or category by id, so those ids are left out of the file.
+            val list = repo.store.value.patterns.map { it.copy(accountId = null, categoryId = null) }
+            val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(wordingJson.encodeToString(ListSerializer(Pattern.serializer()), list).toByteArray()) } }.isSuccess }
+            message = if (ok) "Saved ${list.size} wordings." else "The file couldn't be saved."
+        }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val list = withContext(Dispatchers.IO) {
+                runCatching { wordingJson.decodeFromString(ListSerializer(Pattern.serializer()), context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }) }.getOrNull()
+            }
+            // Only wordings whose rule compiles are kept, and ones already here are skipped.
+            val good = list?.filter { runCatching { Regex(it.regex) }.isSuccess }
+            if (good == null) { message = "That file isn't a list of wordings."; return@launch }
+            var added = 0
+            repo.update { st ->
+                val fresh = good.filter { g -> st.patterns.none { it.regex == g.regex && it.app == g.app } }.map { it.copy(id = Repo.newId(), created = System.currentTimeMillis()) }
+                added = fresh.size
+                st.copy(patterns = st.patterns + fresh)
+            }
+            message = "Added $added wording${if (added == 1) "" else "s"}. Check the account and category on each."
+        }
+    }
+    InnerScreen("Alert wordings", nav, actions = {
+        TextButton(onClick = { import.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
+        if (s.patterns.isNotEmpty()) TextButton(onClick = { export.launch("purrse-wordings.json") }) { Text("Export") }
+    }) {
+        Muted("How Purrse reads each bank's alerts. You teach one from an alert it couldn't read. Tap one to change what it picks up, its account or its category.")
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        if (s.patterns.isEmpty()) Muted("None yet. Teach one from Alerts to check, or import a file of wordings.")
+        s.patterns.forEach { p ->
+            val cat = s.categories.firstOrNull { it.id == p.categoryId }
+            Surface(onClick = { nav.push(Screen.Teach(null, p.id)) }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${s.settings.seenApps[p.app] ?: if (p.app.isEmpty()) "Any app" else p.app} · ${directionText(p.direction)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { deleting = p }) { Icon(Icons.Filled.Delete, "Delete") }
+                    }
+                    Text(p.example, style = MaterialTheme.typography.bodySmall)
+                    Gap(4.dp)
+                    Muted(listOfNotNull(p.accountId?.let { "Counted under ${accountName(s, it)}" }, cat?.let { "Always ${it.name}" }).joinToString(" · ").ifEmpty { "Account from card digits · category from the shop" })
+                }
+            }
+        }
+    }
+    deleting?.let { p ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete this wording?") },
+            text = { Text("New alerts like it go to Alerts to check again. Transactions already read stay.") },
+            confirmButton = { TextButton(onClick = { repo.launchUpdate { st -> st.copy(patterns = st.patterns.filter { it.id != p.id }) }; deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -634,11 +768,11 @@ fun DataScreen(repo: Repo, s: Store, nav: Nav) {
         }
     }
 
-    InnerScreen("Backup, restore and export", nav) {
+    InnerScreen("Backup file, restore and export", nav) {
         SectionCard(title = "Backup") {
-            Muted("Saves everything in one file. Pick Google Drive on the Save screen to keep it in your Drive, or any folder on the phone.")
+            Muted("Saves everything in one file, in any folder you pick. Cover photos stay on the phone and aren't in the file.")
             Gap(8.dp)
-            Button(onClick = { backup.launch("purrse-backup-${LocalDate.now()}.json") }, shapes = ButtonDefaults.shapes()) { Text("Back up now") }
+            Button(onClick = { backup.launch("purrse-backup-${LocalDate.now()}.json") }, shapes = ButtonDefaults.shapes()) { Text("Save a backup file") }
         }
         SectionCard(title = "Restore") {
             Muted("Replaces everything in Purrse with a backup file. Purrse keeps a copy of what's here first, so you can go back.")

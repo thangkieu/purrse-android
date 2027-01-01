@@ -9,6 +9,7 @@ data class Reading(
     /** The pattern that read it, or null when it is only a guess. */
     val patternId: String?,
     val accountId: String? = null,
+    val categoryId: String? = null,
 )
 
 /**
@@ -28,7 +29,7 @@ object AlertReader {
             val amount = m.groups["amt"]?.value?.let(::amountIn) ?: continue
             val merchant = runCatching { m.groups["shop"]?.value }.getOrNull()?.let(::tidyMerchant) ?: ""
             val last4 = runCatching { m.groups["card"]?.value }.getOrNull()?.let { Regex("""\d{4}""").findAll(it).lastOrNull()?.value }
-            return Reading(amount, p.direction, merchant, last4, p.id, p.accountId)
+            return Reading(amount, p.direction, merchant, last4, p.id, p.accountId, p.categoryId)
         }
         return null
     }
@@ -69,6 +70,7 @@ object AlertReader {
         direction: Direction,
         accountId: String?,
         now: Long,
+        categoryId: String? = null,
     ): Pattern? {
         val toks = tokens(normalize(text))
         if (toks.isEmpty() || amount.first < 0 || amount.last >= toks.size) return null
@@ -98,7 +100,10 @@ object AlertReader {
             i++
         }
         val regex = parts.joinToString("""\s+""")
-        val p = Pattern(id, app, regex, direction, text.take(400), accountId, now)
+        val p = Pattern(
+            id, app, regex, direction, text.take(400), accountId, now, categoryId,
+            listOf(amount.first, amount.last), shop?.let { listOf(it.first, it.last) }, card?.let { listOf(it.first, it.last) },
+        )
         // The pattern must read its own example back.
         return if (read(text, app, listOf(p))?.amount == amountIn(toks.slice(amount).joinToString(" "))) p else null
     }

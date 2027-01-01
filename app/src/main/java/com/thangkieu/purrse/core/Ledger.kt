@@ -95,7 +95,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
             out += NeedItem("inbox", "${s.inbox.size} alert${if (s.inbox.size == 1) "" else "s"} to check", "Purrse wasn't sure how to read ${if (s.inbox.size == 1) "it" else "them"}", NeedKind.INBOX, null)
         }
         s.txs.filter { it.checkAmount }.forEach {
-            out += NeedItem("check:${it.id}", "Check the ${it.merchant} amount", "${Money.format(it.amount)} was added by a repeat", NeedKind.CHECK_AMOUNT, it.id)
+            out += NeedItem("check:${it.id}", "Check the ${it.merchant} amount", "${Money.format(it.amount)} was added as a recurring payment", NeedKind.CHECK_AMOUNT, it.id)
         }
         s.txs.filter { it.time >= p.start && isWrongAccount(s, it) }.forEach { tx ->
             val acc = s.accounts.first { it.id == tx.accountId }
@@ -151,7 +151,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
         }
     }
 
-    private fun matchesMove(tx: Tx, m: PlannedMove): Boolean = tx.amount == m.amount && when {
+    private fun matchesMove(tx: Tx, m: PlannedMove): Boolean = !tx.notPlanned && tx.amount == m.amount && when {
         m.fromId == null -> tx.kind == TxKind.INCOME && tx.accountId == m.toId
         else -> tx.kind == TxKind.TRANSFER && tx.accountId == m.fromId && tx.toAccountId == m.toId
     }
@@ -219,7 +219,7 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
                 val time = due.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
                 added += Tx(
                     newId(), TxKind.SPEND, r.amount, time, r.accountId, merchant = r.name, categoryId = r.categoryId,
-                    source = if (r.frequency == Frequency.MONTHLY) "Added by your monthly repeat" else "Added by your yearly repeat",
+                    source = if (r.frequency == Frequency.MONTHLY) "Added as your monthly recurring payment" else "Added as your yearly recurring payment",
                     checkAmount = r.amountCanChange, repeatId = r.id,
                 )
                 r.copy(lastAdded = key)
@@ -258,9 +258,9 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
                 s.txs.firstOrNull { it.repeatId != null && !it.alertMerged && it.accountId == acc && abs(it.time - time) <= 5 * DAY &&
                     (it.amount == r.amount || (it.checkAmount && sameShop(it.merchant, r.merchant))) }?.let { rep ->
                     val merged = rep.copy(amount = r.amount, checkAmount = false, alertMerged = true, source = rep.source + ". Merged with the bank alert", alertText = alertText)
-                    return IngestResult(s.replace(merged), rep.id, "Merged with your repeat")
+                    return IngestResult(s.replace(merged), rep.id, "Merged with your recurring payment")
                 }
-                val tx = Tx(newId(), TxKind.SPEND, r.amount, time, acc, merchant = r.merchant, categoryId = categoryFor(s, r.merchant), source = source, alertText = alertText)
+                val tx = Tx(newId(), TxKind.SPEND, r.amount, time, acc, merchant = r.merchant, categoryId = r.categoryId ?: categoryFor(s, r.merchant), source = source, alertText = alertText)
                 return IngestResult(s.copy(txs = s.txs + tx), tx.id, "Added")
             }
             Direction.MOVED_OUT -> {
@@ -310,7 +310,15 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
         txs = s.txs.map { if (it.categoryId == id) it.copy(categoryId = into) else it },
         repeats = s.repeats.map { if (it.categoryId == id) it.copy(categoryId = into) else it },
         accounts = s.accounts.map { a -> if (id in a.meantFor) a.copy(meantFor = (a.meantFor - id + listOfNotNull(into)).distinct()) else a },
+        patterns = s.patterns.map { if (it.categoryId == id) it.copy(categoryId = into) else it },
     )
+
+    /** Undoes a planned move: removes what was ticked by hand, and unlinks a matched alert so it stays counted. */
+    fun untick(s: Store, txId: String): Store {
+        val tx = s.txs.firstOrNull { it.id == txId } ?: return s
+        return if (tx.source.startsWith("Ticked by hand")) s.copy(txs = s.txs.filter { it.id != txId })
+        else s.replace(tx.copy(planId = null, notPlanned = true))
+    }
 
     /** Deletes an account and what only it had. Transfers keep their other side. */
     fun deleteAccount(s: Store, id: String): Store = s.copy(

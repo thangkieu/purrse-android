@@ -7,8 +7,21 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -17,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Badge
@@ -27,7 +41,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -35,23 +48,48 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thangkieu.purrse.R
+import com.thangkieu.purrse.core.Money
 import com.thangkieu.purrse.core.Store
+import com.thangkieu.purrse.core.TxKind
+import com.thangkieu.purrse.data.Covers
 import com.thangkieu.purrse.data.Repo
 import kotlinx.coroutines.launch
+import uk.purrspective.covers.CoverMessages
+import uk.purrspective.covers.CoverState
+import uk.purrspective.covers.CoverTap
+import uk.purrspective.covers.CoversScreen
+import uk.purrspective.covers.HomeCoverPicture
+import uk.purrspective.covers.coverTouch
+import uk.purrspective.covers.homeCoverHeight
+import uk.purrspective.covers.rememberLoadedCover
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -59,7 +97,9 @@ import java.util.Locale
 sealed interface Screen {
     data object Main : Screen
     data object Inbox : Screen
-    data class Teach(val alertId: String) : Screen
+    /** Teach a waiting alert, or edit a saved wording when [patternId] is set. */
+    data class Teach(val alertId: String?, val patternId: String? = null) : Screen
+    data object Search : Screen
     data object Settings : Screen
     data object Accounts : Screen
     data class AccountEdit(val id: String?) : Screen
@@ -69,8 +109,10 @@ sealed interface Screen {
     data object Plan : Screen
     data object Goals : Screen
     data object Alerts : Screen
+    data object BankApps : Screen
     data object Patterns : Screen
     data object Data : Screen
+    data object Covers : Screen
 }
 
 class Nav(val push: (Screen) -> Unit, val back: () -> Unit)
@@ -117,9 +159,10 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
         when (screen) {
             Screen.Main -> MainScreen(repo, s, nav, sheet) { sheet = it }
             Screen.Inbox -> InboxScreen(repo, s, nav)
-            is Screen.Teach -> TeachScreen(repo, s, nav, screen.alertId)
+            is Screen.Teach -> TeachScreen(repo, s, nav, screen.alertId, screen.patternId)
+            Screen.Search -> SearchScreen(s, nav) { sheet = Sheet.TxDetail(it); nav.back() }
             Screen.Settings -> SettingsScreen(repo, s, nav)
-            Screen.Accounts -> AccountsSettings(s, nav)
+            Screen.Accounts -> AccountsSettings(repo, s, nav)
             is Screen.AccountEdit -> AccountEditScreen(repo, s, nav, screen.id)
             Screen.Categories -> CategoriesScreen(repo, s, nav)
             Screen.Repeats -> RepeatsScreen(repo, s, nav)
@@ -127,8 +170,10 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
             Screen.Plan -> PlanScreen(repo, s, nav)
             Screen.Goals -> GoalsScreen(repo, s, nav)
             Screen.Alerts -> AlertsSettings(repo, s, nav)
+            Screen.BankApps -> BankAppsScreen(repo, s, nav)
             Screen.Patterns -> PatternsScreen(repo, s, nav)
             Screen.Data -> DataScreen(repo, s, nav)
+            Screen.Covers -> CoversPage(nav)
         }
     }
 }
@@ -137,37 +182,45 @@ private enum class Tab(val label: String) { ACCOUNTS("Accounts"), SPENDING("Spen
 
 @Composable
 fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?) -> Unit) {
+    val context = LocalContext.current
+    val covers = remember { Covers.get(context) }
     var tab by rememberSaveable { mutableStateOf(Tab.ACCOUNTS) }
     var ymText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(ymText)
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val toast: (String) -> Unit = { msg -> scope.launch { snack.showSnackbar(msg) } }
+    covers.onMessage = toast
+    CoverMessages(covers.controller, snack)
+
+    // The cover folds with the scroll to a slim bar, and opens again when the list is back at the top.
+    val density = LocalDensity.current
+    val screenH = LocalConfiguration.current.screenHeightDp
+    val maxH = homeCoverHeight(screenH, false)
+    val minH = 64.dp + androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val range = with(density) { (maxH - minH).toPx() }.coerceAtLeast(1f)
+    var folded by remember { mutableFloatStateOf(0f) }
+    val fold = remember(range) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0) return Offset.Zero
+                val before = folded
+                folded = (folded - available.y).coerceIn(0f, range)
+                return Offset(0f, -(folded - before))
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0) return Offset.Zero
+                val before = folded
+                folded = (folded - available.y).coerceIn(0f, range)
+                return Offset(0f, before - folded)
+            }
+        }
+    }
+    val progress = folded / range
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text("Purrse") },
-                subtitle = {
-                    Row {
-                        Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { ymText = ym.minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
-                    IconButton(onClick = { ymText = ym.plusMonths(1).toString() }, enabled = ym < YearMonth.now()) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
-                    IconButton(onClick = { nav.push(Screen.Inbox) }) {
-                        BadgedBox(badge = { if (s.inbox.isNotEmpty()) Badge { Text("${s.inbox.size}") } }) {
-                            Icon(Icons.Filled.Notifications, "Alerts to check")
-                        }
-                    }
-                    IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings") }
-                },
-                scrollBehavior = scroll,
-            )
-        },
+        modifier = Modifier.nestedScroll(fold),
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
@@ -193,12 +246,31 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
             ExtendedFloatingActionButton(onClick = { setSheet(Sheet.Add) }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add") })
         },
         snackbarHost = { SnackbarHost(snack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
-        val mod = Modifier.padding(pad)
-        when (tab) {
-            Tab.ACCOUNTS -> AccountsTab(repo, s, ym, nav, setSheet, mod)
-            Tab.SPENDING -> SpendingTab(repo, s, ym, setSheet, mod)
-            Tab.FLOWS -> FlowsTab(repo, s, ym, setSheet, toast, mod)
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            val headerH = with(density) { (maxH.toPx() - folded).toDp() }
+            val (label, value) = when (tab) {
+                Tab.ACCOUNTS -> "Across all accounts (estimated)" to Money.format(repo.ledger.total(s))
+                Tab.SPENDING -> "Spent in ${monthName(ym)}" to Money.format(repo.ledger.spent(s, repo.ledger.period(ym)))
+                Tab.FLOWS -> "Moved in ${monthName(ym)}" to Money.format(
+                    s.txs.filter { it.kind == TxKind.TRANSFER && it.time in repo.ledger.period(ym).let { p -> p.start until p.end } }.sumOf { it.amount },
+                )
+            }
+            CoverHeader(
+                covers = covers, height = headerH, progress = progress, parallax = folded / 2f,
+                label = label, value = value, ym = ym, inboxCount = s.inbox.size,
+                onPrev = { ymText = ym.minusMonths(1).toString() },
+                onNext = { if (ym < YearMonth.now()) ymText = ym.plusMonths(1).toString() },
+                onSearch = { nav.push(Screen.Search) }, onInbox = { nav.push(Screen.Inbox) }, onSettings = { nav.push(Screen.Settings) },
+                onCovers = { nav.push(Screen.Covers) },
+            )
+            val mod = Modifier.weight(1f)
+            when (tab) {
+                Tab.ACCOUNTS -> AccountsTab(repo, s, ym, nav, setSheet, mod)
+                Tab.SPENDING -> SpendingTab(repo, s, ym, setSheet, mod)
+                Tab.FLOWS -> FlowsTab(repo, s, ym, setSheet, toast, mod)
+            }
         }
     }
 
@@ -209,6 +281,105 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
         is Sheet.AccountDetail -> AccountSheet(repo, s, sheet.id, nav, toast, { setSheet(Sheet.TxDetail(it)) }) { setSheet(null) }
         Sheet.Overview -> OverviewSheet(repo, s, ym) { setSheet(null) }
     }
+}
+
+/**
+ * The cover photo at the top: a tap shows the next cover, a long press opens the covers screen. With no cover,
+ * Purrse's own blue-to-teal background shows. Words sit on a dark tint so they read on any picture.
+ */
+@Composable
+private fun CoverHeader(
+    covers: Covers,
+    height: androidx.compose.ui.unit.Dp,
+    progress: Float,
+    parallax: Float,
+    label: String,
+    value: String,
+    ym: YearMonth,
+    inboxCount: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onSearch: () -> Unit,
+    onInbox: () -> Unit,
+    onSettings: () -> Unit,
+    onCovers: () -> Unit,
+) {
+    val state by covers.store.state.collectAsStateWithLifecycle(CoverState())
+    val width = LocalConfiguration.current.screenWidthDp.toFloat()
+    val fullH = homeCoverHeight(LocalConfiguration.current.screenHeightDp, false)
+    val loaded = rememberLoadedCover(state.showing, covers.files, width / fullH.value)
+    var slide by remember { mutableStateOf(false) }
+    val white = Color.White
+    Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(0.dp))) {
+        Box(
+            Modifier.fillMaxWidth().height(fullH).graphicsLayer { translationY = -parallax }
+                .coverTouch(
+                    tapLabel = "Next cover",
+                    onTap = if (progress < 0.4f) ({
+                        when {
+                            state.style.tap == CoverTap.NOTHING -> {}
+                            state.covers.size <= 1 || state.style.tap == CoverTap.COVERS -> onCovers()
+                            else -> { slide = true; covers.controller.showNext() }
+                        }
+                    }) else null,
+                    holdLabel = "Open covers",
+                    onHold = onCovers,
+                    nextLabel = "Next cover",
+                    onNext = if (state.covers.size > 1) ({ slide = true; covers.controller.showNext() }) else null,
+                ),
+        ) {
+            val shown = loaded?.takeIf { state.showing != null }
+            if (shown != null) {
+                HomeCoverPicture(shown, play = progress < 0.6f, animate = true, slide = { slide.also { slide = false } }, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF9FDAFD), Color(0xFF0F766E)))))
+            }
+            // A dark teal tint behind the words, stronger on bright pictures, with a fade at the top.
+            val tint = (shown?.shade ?: 0.5f).coerceIn(0.5f, 0.9f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0xFF00201C).copy(alpha = tint * 0.75f)))))
+            if (state.style.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = state.style.dim)))
+        }
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.app_icon), "Purrse", Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
+                HGap(10.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("Purrse", color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (progress > 0.6f) Text("$label · $value", color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = white) }
+                IconButton(onClick = onInbox) {
+                    BadgedBox(badge = { if (inboxCount > 0) Badge { Text("$inboxCount") } }) { Icon(Icons.Filled.Notifications, "Alerts to check", tint = white) }
+                }
+                IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = white) }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 10.dp).graphicsLayer { alpha = (1f - progress * 1.6f).coerceIn(0f, 1f) },
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelLarge)
+                    Text(value, color = white, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                }
+                IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = white) }
+                Text(ym.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)), color = white, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 14.dp))
+                IconButton(onClick = onNext, enabled = ym < YearMonth.now()) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = if (ym < YearMonth.now()) white else white.copy(alpha = 0.4f)) }
+            }
+        }
+    }
+}
+
+/** The shared covers screen: add, order, place, dim, blur and when they change. */
+@Composable
+fun CoversPage(nav: Nav) {
+    val context = LocalContext.current
+    val covers = remember { Covers.get(context) }
+    val state by covers.store.state.collectAsStateWithLifecycle(CoverState())
+    val width = LocalConfiguration.current.screenWidthDp.toFloat()
+    val aspect = width / homeCoverHeight(LocalConfiguration.current.screenHeightDp, false).value
+    val loaded = rememberLoadedCover(state.showing, covers.files, aspect)
+    CoversScreen(state, loaded, aspect, covers.files, covers.controller, onBack = nav.back)
 }
 
 /** The top bar every inner screen uses. */

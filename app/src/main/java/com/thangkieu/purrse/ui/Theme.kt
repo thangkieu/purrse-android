@@ -70,10 +70,16 @@ private val Dark = darkColorScheme(
     outlineVariant = Color(0xFF4A463F),
 )
 
+/** [theme] is "light", "dark" or "system", from Settings. */
 @Composable
-fun PurrseTheme(content: @Composable () -> Unit) {
+fun PurrseTheme(theme: String = "light", content: @Composable () -> Unit) {
+    val dark = when (theme) {
+        "dark" -> true
+        "system" -> isSystemInDarkTheme()
+        else -> false
+    }
     MaterialExpressiveTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = if (dark) Dark else Light,
         motionScheme = MotionScheme.expressive(),
         content = content,
     )

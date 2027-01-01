@@ -82,7 +82,7 @@ private fun InboxCard(repo: Repo, s: Store, a: PendingAlert, nav: Nav) {
         Gap(8.dp)
         if (a.newApp) {
             Text("Is ${a.appLabel} one of your banks?", style = MaterialTheme.typography.bodyLarge)
-            Muted("Purrse only reads apps you pick. You can change this in Settings > Reading alerts.")
+            Muted("Purrse only reads apps you pick. You can change this in Settings > Bank apps.")
             Gap(8.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
@@ -155,14 +155,24 @@ private enum class Role(val label: String) { AMOUNT("Amount"), SHOP("Shop or nam
  * into a pattern, checks that it reads the example back, and reads the next alerts with the same wording by itself.
  */
 @Composable
-fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String) {
-    val a = s.inbox.firstOrNull { it.id == alertId }
-    if (a == null) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }; return }
-    val tokens = remember(a.text) { AlertReader.tokens(AlertReader.normalize(a.text)) }
+fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: String? = null) {
+    val a = alertId?.let { id -> s.inbox.firstOrNull { it.id == id } }
+    val editing = patternId?.let { id -> s.patterns.firstOrNull { it.id == id } }
+    if (a == null && editing == null) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }; return }
+    val text = a?.text ?: editing!!.example
+    val app = a?.app ?: editing!!.app
+    val tokens = remember(text) { AlertReader.tokens(AlertReader.normalize(text)) }
     var role by remember { mutableStateOf(Role.AMOUNT) }
-    var spans by remember { mutableStateOf(mapOf<Role, IntRange>()) }
-    var direction by remember { mutableStateOf(a.guess?.direction ?: Direction.SPENT) }
-    var account by remember { mutableStateOf<String?>(null) }
+    var spans by remember {
+        mutableStateOf(buildMap<Role, IntRange> {
+            editing?.amountSpan?.takeIf { it.size == 2 }?.let { put(Role.AMOUNT, it[0]..it[1]) }
+            editing?.shopSpan?.takeIf { it.size == 2 }?.let { put(Role.SHOP, it[0]..it[1]) }
+            editing?.cardSpan?.takeIf { it.size == 2 }?.let { put(Role.CARD, it[0]..it[1]) }
+        })
+    }
+    var direction by remember { mutableStateOf(editing?.direction ?: a?.guess?.direction ?: Direction.SPENT) }
+    var account by remember { mutableStateOf(editing?.accountId) }
+    var category by remember { mutableStateOf(editing?.categoryId) }
     var linkTo by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -182,15 +192,16 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String) {
     }
 
     val pattern = spans[Role.AMOUNT]?.let { amt ->
-        AlertReader.teach(Repo.newId(), a.app, a.text, amt, spans[Role.SHOP], spans[Role.CARD], direction, account, System.currentTimeMillis())
+        AlertReader.teach(editing?.id ?: Repo.newId(), app, text, amt, spans[Role.SHOP], spans[Role.CARD], direction, account, editing?.created ?: System.currentTimeMillis(), category.takeIf { direction == Direction.SPENT })
     }
-    val reading = pattern?.let { AlertReader.read(a.text, a.app, listOf(it)) }
+    val reading = pattern?.let { AlertReader.read(text, app, listOf(it)) }
     val accId = reading?.let { repo.ledger.accountFor(s, it.last4, account) }
     val unknownCard = reading?.last4?.takeIf { l4 -> s.accounts.none { l4 in it.last4 } }
 
-    Scaffold(topBar = { BackBar("Teach this wording", nav) }) { pad ->
+    Scaffold(topBar = { BackBar(if (editing != null) "Edit wording" else "Teach this wording", nav) }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Muted("${a.appLabel} · ${whenText(a.time)}")
+            Muted(if (a != null) "${a.appLabel} · ${whenText(a.time)}" else "${s.settings.seenApps[app] ?: app.ifEmpty { "Any app" }} · the alert it was taught with")
+            if (editing != null && editing.amountSpan == null) { Gap(4.dp); Muted("This wording was saved before Purrse kept which words you picked. Pick them again.") }
             Gap(8.dp)
             Text("Tap the words that are the…", style = MaterialTheme.typography.titleMedium)
             Gap(8.dp)
@@ -223,11 +234,17 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String) {
                 Label("Which account is it for?")
                 Muted("This wording has no card digits, so Purrse uses this account for it.")
                 Gap(4.dp)
-                PickChips(s.accounts.map { it.id to it.name }, account, { account = it })
+                PickField("Account", accountPicks(s), account, { account = it })
             }
             if (unknownCard != null) {
-                Label("Card ··$unknownCard isn't linked yet. Link it to")
-                PickChips(s.accounts.map { it.id to it.name }, linkTo, { linkTo = it })
+                Label("Card ··$unknownCard isn't linked yet")
+                PickField("Link it to", accountPicks(s), linkTo, { linkTo = it })
+            }
+            if (direction == Direction.SPENT) {
+                Label("Category for every alert like this (optional)")
+                Muted("Leave it on From the shop and Purrse learns each shop's category from your fixes.")
+                Gap(4.dp)
+                PickField("Category", listOf(Pick<String?>(null, "From the shop")) + categoryPicks(s).map { Pick<String?>(it.value, it.label, it.icon, it.color) }, category, { category = it })
             }
             Gap()
             SectionCard {
@@ -256,7 +273,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String) {
                             if (unknownCard != null && linkTo != null) {
                                 st = st.copy(accounts = st.accounts.map { if (it.id == linkTo) it.copy(last4 = (it.last4 + unknownCard).distinct()) else it })
                             }
-                            st = st.copy(patterns = st.patterns + p)
+                            st = st.copy(patterns = if (editing != null) st.patterns.map { if (it.id == p.id) p else it } else st.patterns + p)
                             // Read every waiting alert again with the new wording, this one included.
                             val waiting = st.inbox
                             st = st.copy(inbox = emptyList())
@@ -270,7 +287,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String) {
                     },
                     enabled = reading != null && (spans[Role.CARD] != null || account != null),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text("Save pattern") }
+                ) { Text(if (editing != null) "Save changes" else "Save wording") }
             }
         }
     }

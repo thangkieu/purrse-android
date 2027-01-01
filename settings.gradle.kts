@@ -10,6 +10,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Shared Purr components (cover photos), published from github.com/thangkieu/purr-components.
+        maven("https://raw.githubusercontent.com/thangkieu/purr-components/maven") {
+            content { includeGroup("uk.purrspective") }
+        }
     }
 }
 rootProject.name = "Purrse"

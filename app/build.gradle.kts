@@ -62,6 +62,7 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.purr.covers)
 
     testImplementation(libs.junit)
 }

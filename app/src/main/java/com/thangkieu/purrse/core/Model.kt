@@ -28,6 +28,8 @@ data class Account(
     /** False for accounts like IBKR or SRS that send no alerts: their moves are ticked by hand. */
     val sendsAlerts: Boolean = true,
     val order: Int = 0,
+    /** "set:<name>" for an icon from Purrse's icon set, "photo:<file>" for a picture the user picked, or null. */
+    val icon: String? = null,
 )
 
 @Serializable
@@ -36,6 +38,8 @@ data class Category(
     val name: String,
     val color: String,
     val order: Int = 0,
+    /** Same as [Account.icon]. */
+    val icon: String? = null,
 )
 
 @Serializable
@@ -77,6 +81,8 @@ data class Tx(
     val alertMerged: Boolean = false,
     /** Text of the alert it was read from, if any, to show and to teach from. */
     val alertText: String = "",
+    /** The user unticked it on Flows: it doesn't count toward a planned move. */
+    val notPlanned: Boolean = false,
 )
 
 @Serializable
@@ -139,6 +145,12 @@ data class Pattern(
     /** When the alert has no card digits, the account it is for. */
     val accountId: String? = null,
     val created: Long = 0,
+    /** Every alert with this wording goes in this category, when set. */
+    val categoryId: String? = null,
+    /** Which words of [example] were taught as the amount, shop and card, as token positions (first, last). */
+    val amountSpan: List<Int>? = null,
+    val shopSpan: List<Int>? = null,
+    val cardSpan: List<Int>? = null,
 )
 
 /** An alert Purrse could not read, or only guessed, waiting in the inbox. */
@@ -172,6 +184,8 @@ data class Settings(
     /** Apps the user said aren't banks. Their notifications are never read. */
     val ignoredApps: List<String> = emptyList(),
     val mergeMinutes: Int = 5,
+    /** "light", "dark" or "system". */
+    val theme: String = "light",
     val lastBackup: Long? = null,
 )
 
@@ -193,14 +207,14 @@ data class Store(
 
 object Defaults {
     val categories = listOf(
-        Category("food", "Food", "#E8875A", 0),
-        Category("groceries", "Groceries", "#0F766E", 1),
-        Category("transport", "Transport", "#3B6FB6", 2),
-        Category("shopping", "Shopping", "#9B5DC1", 3),
-        Category("bills", "Bills", "#7A7468", 4),
-        Category("fun", "Fun", "#B08A12", 5),
-        Category("health", "Health", "#C0566B", 6),
-        Category("other", "Other", "#8C8577", 7),
+        Category("food", "Food", "#E8875A", 0, "set:food"),
+        Category("groceries", "Groceries", "#0F766E", 1, "set:groceries"),
+        Category("transport", "Transport", "#3B6FB6", 2, "set:transport"),
+        Category("shopping", "Shopping", "#9B5DC1", 3, "set:shopping"),
+        Category("bills", "Bills", "#7A7468", 4, "set:bills"),
+        Category("fun", "Fun", "#B08A12", 5, "set:fun"),
+        Category("health", "Health", "#C0566B", 6, "set:health"),
+        Category("other", "Other", "#8C8577", 7, "set:other"),
     )
 
     val colors = listOf(

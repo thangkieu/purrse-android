@@ -51,6 +51,28 @@ class CoreTest {
         assertNull(AlertReader.read("You received SGD 20.00 from JOHN", "bank.app", listOf(p)))
     }
 
+    @Test fun wordingCategoryAndSpans() {
+        val text = "Spent S$6.80 on card x4821 at YA KUN"
+        val p = AlertReader.teach("p", "", text, 1..1, 6..7, 4..4, Direction.SPENT, null, 0, categoryId = "food")!!
+        assertEquals(listOf(1, 1), p.amountSpan)
+        assertEquals(listOf(6, 7), p.shopSpan)
+        val r = AlertReader.read("Spent S$3.00 on card x4821 at TOAST BOX", "x", listOf(p))!!
+        assertEquals("food", r.categoryId)
+        val s = ledger.ingest(base, r, at(2026, 12, 1), "", "", ::id).store
+        assertEquals("food", s.txs[0].categoryId)
+    }
+
+    @Test fun untick() {
+        val m = PlannedMove("m1", "uob", "ibkr", 150000, 5)
+        var s = ledger.tick(base.copy(plan = listOf(m)), m, at(2026, 12, 5), "t1")
+        s = ledger.untick(s, "t1")
+        assertTrue(s.txs.isEmpty())
+        s = ledger.ingest(base.copy(plan = listOf(m)), Reading(150000, Direction.MOVED_OUT, "", "4821", "p"), at(2026, 12, 5), "From an alert", "", ::id).store
+        s = ledger.untick(s, s.txs[0].id)
+        assertEquals(1, s.txs.size)
+        assertFalse(ledger.planStatus(s, YearMonth.of(2026, 12))[0].done)
+    }
+
     @Test fun teachShopAtEnd() {
         val text = "Spent S$6.80 on card x4821 at YA KUN"
         val t = AlertReader.tokens(text)

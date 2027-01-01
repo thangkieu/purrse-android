@@ -26,8 +26,8 @@ class PurrseApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(Repeats.CHANNEL, "Repeats", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "When Purrse adds a monthly or yearly repeat"
+        nm.createNotificationChannel(NotificationChannel(Repeats.CHANNEL, "Recurring payments", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "When Purrse adds a monthly or yearly recurring payment"
         })
         Repeats.schedule(this)
     }
@@ -65,7 +65,7 @@ object Repeats {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("${tx.merchant} ${Money.format(tx.amount)} added for today")
-            .setContentText(if (tx.checkAmount) "Your repeat. Tap to check the amount." else "Your repeat. Tap to see it.")
+            .setContentText(if (tx.checkAmount) "Recurring payment. Tap to check the amount." else "Recurring payment. Tap to see it.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

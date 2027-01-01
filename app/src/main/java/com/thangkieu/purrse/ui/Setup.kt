@@ -102,8 +102,8 @@ fun SetupFlow(repo: Repo, s: Store) {
                             TextButton(onClick = { context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }) { Text("Open App info") }
                         }
                     }
-                    if (Build.VERSION.SDK_INT >= 33) SectionCard(title = "Repeat reminders") {
-                        Text("Purrse lets you know when it adds a monthly or yearly repeat.")
+                    if (Build.VERSION.SDK_INT >= 33) SectionCard(title = "Recurring reminders") {
+                        Text("Purrse lets you know when it adds a monthly or yearly recurring payment.")
                         Gap(8.dp)
                         FilledTonalButton(onClick = { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, shapes = ButtonDefaults.shapes()) { Text("Allow notifications") }
                     }
@@ -114,7 +114,7 @@ fun SetupFlow(repo: Repo, s: Store) {
                     s.accounts.sortedBy { it.order }.forEach { a ->
                         SectionCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(a.name, parseColor(a.color))
+                                ItemIcon(a.icon, a.name, parseColor(a.color))
                                 HGap()
                                 Column(Modifier.weight(1f)) {
                                     Text(a.name)
@@ -130,7 +130,7 @@ fun SetupFlow(repo: Repo, s: Store) {
                 2 -> {
                     Text("Salary and usual moves", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Text("Add your salary and the moves you make every month, like UOB to Trust. Purrse ticks them off when an alert matches, and you tick the rest on Flows.")
-                    Muted("You can also do this later in Settings > Monthly plan, together with repeats like insurance and phone bills.")
+                    Muted("You can also do this later in Settings > Monthly plan, together with recurring payments like insurance and phone bills.")
                     SectionCard {
                         if (s.plan.isEmpty()) Muted("Nothing planned yet.")
                         s.plan.forEach { m ->
@@ -142,7 +142,7 @@ fun SetupFlow(repo: Repo, s: Store) {
                 3 -> {
                     Text("You're set", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Text("When your first bank alert arrives, Purrse asks whether that app is a bank. If it can't read the wording yet, the alert waits in Alerts to check, where you tap the amount and the shop once to teach it.")
-                    Muted("To back up, go to Settings > Backup, restore and export and save the file to Google Drive.")
+                    Muted("To keep a copy, go to Settings > Backup file, restore and export and save the file somewhere safe.")
                     Credit()
                 }
             }
@@ -158,12 +158,13 @@ private fun PlanQuickAdd(repo: Repo, s: Store) {
     var day by remember { mutableStateOf("25") }
     if (s.accounts.isEmpty()) { Muted("Add an account first."); return }
     SectionCard(title = "Add a move") {
-        Label("From")
-        PickChips(listOf<Pair<String?, String>>(null to "Salary") + s.accounts.map { it.id to it.name }, from, { from = it })
-        Label("To")
-        PickChips(s.accounts.filter { it.id != from }.map { it.id to it.name }, to, { to = it })
+        PickField("From", listOf(Pick<String?>(null, "Salary")) + accountPicks(s).map { Pick<String?>(it.value, it.label, it.icon, it.color) }, from, { from = it })
+        Gap(8.dp)
+        PickField("To", accountPicks(s).filter { it.value != from }, to, { to = it })
+        Gap(8.dp)
         AmountField(amount, { amount = it })
-        androidx.compose.material3.OutlinedTextField(day, { v -> day = v.filter(Char::isDigit).take(2) }, Modifier.fillMaxWidth(), label = { Text("Around which day") }, singleLine = true)
+        Gap(8.dp)
+        PickField("Around which day", (1..31).map { Pick(it.toString(), ordinal(it)) }, day, { day = it })
         Gap(8.dp)
         FilledTonalButton(
             enabled = to != null && Money.parse(amount) != null && day.toIntOrNull() in 1..31,
