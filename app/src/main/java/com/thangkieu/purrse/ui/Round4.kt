@@ -2,6 +2,7 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
@@ -545,11 +546,47 @@ fun taggedExample(p: Pattern): AnnotatedString {
         var at = 0
         sorted.forEach { (r, c) ->
             append(text.substring(at, r.first))
-            withStyle(SpanStyle(color = Color.White, background = c, fontWeight = FontWeight.Medium)) { append("\u00A0" + text.substring(r.first, r.last + 1) + "\u00A0") }
+            // The tag's colour is kept as an annotation; TaggedText draws a rounded box behind it.
+            pushStringAnnotation("tag", c.value.toString())
+            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Medium)) { append("\u00A0" + text.substring(r.first, r.last + 1) + "\u00A0") }
+            pop()
             at = r.last + 1
         }
         if (at < text.length) append(text.substring(at))
     }
+}
+
+/** The example text with a rounded box, 6dp corners, behind each tag, split per line when a tag wraps. */
+@Composable
+fun TaggedText(text: AnnotatedString) {
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val tags = remember(text) { text.getStringAnnotations("tag", 0, text.length) }
+    Text(
+        text, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp), maxLines = 3, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout = it },
+        modifier = Modifier.drawBehind {
+            val l = layout ?: return@drawBehind
+            val radius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+            tags.forEach { t ->
+                val color = Color(t.item.toULong())
+                val end = t.end.coerceAtMost(l.layoutInput.text.length)
+                if (t.start >= end) return@forEach
+                val first = l.getLineForOffset(t.start)
+                val last = l.getLineForOffset(end - 1)
+                for (line in first..last) {
+                    if (line >= l.lineCount) break
+                    val s = if (line == first) t.start else l.getLineStart(line)
+                    val e = if (line == last) end else l.getLineEnd(line, visibleEnd = true)
+                    if (s >= e) continue
+                    val left = l.getHorizontalPosition(s, true)
+                    val right = l.getHorizontalPosition(e, true).let { if (line != last) l.getLineRight(line) else it }
+                    val top = l.getLineTop(line) + 1.dp.toPx()
+                    val bottom = l.getLineBottom(line) - 1.dp.toPx()
+                    drawRoundRect(color, androidx.compose.ui.geometry.Offset(minOf(left, right), top), androidx.compose.ui.geometry.Size(kotlin.math.abs(right - left), bottom - top), radius)
+                }
+            }
+        },
+    )
 }
 
 /** One parser: the app's icon and name, what kind of money, the tagged example, then its account and category. */
@@ -569,7 +606,7 @@ fun ParserCard(s: Store, p: Pattern, onClick: () -> Unit) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Gap(8.dp)
-            Text(taggedExample(p), style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            TaggedText(taggedExample(p))
             Gap(6.dp)
             Muted(listOfNotNull(p.accountId?.let { "Counted under ${accountName(s, it)}" }, cat?.let { "Always ${it.name}" }).joinToString(" · ").ifEmpty { "Account from card digits · category from the shop" })
         }
