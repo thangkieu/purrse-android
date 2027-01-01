@@ -21,7 +21,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The 3-button bar at the bottom is see-through, so the app's own colour shows behind it instead of a grey strip.
+        enableEdgeToEdge(
+            navigationBarStyle = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         openTx.value = target(intent)
         // Sample data for the test phone in the GitHub build. It only fills a fresh install with nothing saved.
         if (intent.getBooleanExtra(DEMO, false)) {
