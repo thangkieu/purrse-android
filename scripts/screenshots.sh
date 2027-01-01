@@ -34,7 +34,8 @@ tap 'UOB One' && { shot 04-account; back; }
 down; down
 tap 'text="Transactions"' noscroll && shot 05-transactions
 tap 'See all' noscroll && { shot 06-categories; back; }
-tap 'Kopitiam' && { shot 07-transaction; back; }
+# The edit form closes only with its X, not with Back.
+tap 'Kopitiam' && { shot 07-transaction; tap 'content-desc="Close"' noscroll; }
 down; down
 tap 'text="Money flow"' noscroll && shot 08-money-flow
 tap 'text="Settings"' noscroll && shot 09-settings
