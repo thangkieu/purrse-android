@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
@@ -271,7 +272,10 @@ fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
     LazyColumn(modifier.fillMaxWidth(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (byCat.isNotEmpty()) item(key = "pie") {
             SectionCard(title = "By category", trailing = {
-                TextButton(onClick = { nav.push(Screen.CategorySpend(ym.toString())) }) { Text("See all") }
+                TextButton(onClick = { nav.push(Screen.CategorySpend(ym.toString())) }, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
+                    Text("See all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp))
+                }
             }) {
                 // The pie with its legend beside it; the full list is behind See all.
                 Row(verticalAlignment = Alignment.CenterVertically) {
