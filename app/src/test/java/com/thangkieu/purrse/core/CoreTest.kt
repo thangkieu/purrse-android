@@ -73,6 +73,25 @@ class CoreTest {
         assertFalse(ledger.planStatus(s, YearMonth.of(2026, 12))[0].done)
     }
 
+    @Test fun flowLinksAndPace() {
+        val txs = listOf(
+            Tx("a", TxKind.INCOME, 600000, at(2026, 12, 1), "uob", merchant = "Salary"),
+            Tx("b", TxKind.TRANSFER, 150000, at(2026, 12, 2), "uob", "ocbc"),
+            Tx("c", TxKind.TRANSFER, 50000, at(2026, 12, 3), "uob", "ocbc"),
+            Tx("d", TxKind.SPEND, 1000, at(2026, 12, 3), "ocbc", merchant = "Ya Kun"),
+            Tx("e", TxKind.SPEND, 2000, at(2026, 12, 20), "ocbc", merchant = "Shop"),
+            Tx("f", TxKind.SPEND, 9999, at(2026, 11, 20), "ocbc", merchant = "Old"),
+        )
+        val s = base.copy(txs = txs)
+        val links = ledger.flowLinks(s, YearMonth.of(2026, 12)).associate { (it.from to it.to) to it.amount }
+        assertEquals(600000L, links["in:Salary" to "acc:uob"])
+        assertEquals(200000L, links["acc:uob" to "acc:ocbc"])
+        assertEquals(3000L, links["acc:ocbc" to "spend"])
+        assertEquals(3, links.size)
+        assertEquals(1000L, ledger.spentByDay(s, YearMonth.of(2026, 12), 3))
+        assertEquals(3000L, ledger.spentByDay(s, YearMonth.of(2026, 12), 40))
+    }
+
     @Test fun teachShopAtEnd() {
         val text = "Spent S$6.80 on card x4821 at YA KUN"
         val t = AlertReader.tokens(text)

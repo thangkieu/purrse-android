@@ -25,6 +25,8 @@ class AlertListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
         if (pkg == packageName) return
+        // Cheap check first, so other apps' notifications aren't even opened.
+        if (pkg !in Repo.get(applicationContext).store.value.settings.alertApps) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
@@ -72,17 +74,10 @@ class AlertListener : NotificationListenerService() {
         }
 
         private fun read(s: Store, repo: Repo, pkg: String, label: String, text: String, time: Long, guess: com.thangkieu.purrse.core.Guess): Store = run {
+                // Only the bank apps picked in Settings are read. Every other app is skipped without keeping anything.
+                if (pkg !in s.settings.alertApps) return@run s
                 var st = s
-                // Remember apps that post amounts, so Settings can offer them.
-                if (pkg.isNotEmpty() && pkg !in st.settings.seenApps) {
-                    st = st.copy(settings = st.settings.copy(seenApps = st.settings.seenApps + (pkg to label)))
-                }
-                if (pkg in st.settings.ignoredApps) return@run st
-                if (pkg.isNotEmpty() && pkg !in st.settings.alertApps) {
-                    // An app not picked yet: ask once in the inbox whether it's a bank.
-                    if (st.inbox.any { it.app == pkg && it.newApp }) return@run st
-                    return@run st.copy(inbox = st.inbox + PendingAlert(Repo.newId(), pkg, label, text, time, guess, newApp = true))
-                }
+                if (pkg !in st.settings.seenApps) st = st.copy(settings = st.settings.copy(seenApps = st.settings.seenApps + (pkg to label)))
                 ingest(st, repo, pkg, label, text, time, guess)
             }
 

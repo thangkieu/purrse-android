@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.thangkieu.purrse.ui
 
@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -126,13 +127,21 @@ private fun AddFab(label: String, onClick: () -> Unit) {
 
 @Composable
 fun SettingsScreen(repo: Repo, s: Store, nav: Nav) {
+    Scaffold(topBar = { BackBar("Settings", nav) }) { pad -> SettingsList(repo, s, nav, Modifier.padding(pad).fillMaxSize()) }
+}
+
+/** The Settings tab, also used by the Settings screen. */
+@Composable
+fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
     val context = LocalContext.current
     var access by remember { mutableStateOf(AlertListener.hasAccess(context)) }
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
-    InnerScreen("Settings", nav) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(title = "Look") {
             Label("Theme")
             Segmented(listOf("light" to "Light", "dark" to "Dark", "system" to "System"), s.settings.theme, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(theme = v)) } })
+            Label("Accent colour")
+            AccentPicker(s.settings.accent) { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(accent = v)) } }
             Gap(8.dp)
             NavRow("Cover photos", "Photos or videos at the top. Tap for the next one.") { nav.push(Screen.Covers) }
         }
@@ -147,20 +156,35 @@ fun SettingsScreen(repo: Repo, s: Store, nav: Nav) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             NavRow("Goals and caps", "${s.goals.size}") { nav.push(Screen.Goals) }
         }
-        SectionCard(title = "Reading alerts") {
+        SectionCard(title = "Reading notifications") {
             NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts") { nav.push(Screen.Alerts) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Bank apps", "${s.settings.alertApps.size} picked from your phone's apps") { nav.push(Screen.BankApps) }
+            NavRow("Bank apps", "${s.settings.alertApps.size} picked · only these are read") { nav.push(Screen.BankApps) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Alert wordings", "${s.patterns.size} · edit, import or export") { nav.push(Screen.Patterns) }
+            NavRow("Notification parsers", "${s.patterns.size} · edit, import or export") { nav.push(Screen.Patterns) }
         }
         SectionCard(title = "Your data") {
             InfoRow("Stored", "On this phone only")
             InfoRow("Last backup", s.settings.lastBackup?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Never")
             NavRow("Backup file, restore and export") { nav.push(Screen.Data) }
-            Muted("No bank logins. Purrse only reads the alerts your banks already send.")
+            Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
         }
         Credit()
+    }
+}
+
+/** Accent colours, each dark enough for white text. */
+@Composable
+private fun AccentPicker(selected: String, onPick: (String) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AccentChoices.forEach { (hex, name) ->
+            val on = hex.equals(selected, true)
+            Box(
+                Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(parseColor(hex))
+                    .clickable(onClickLabel = name) { onPick(hex) },
+                contentAlignment = Alignment.Center,
+            ) { if (on) Icon(Icons.Filled.Check, "$name, picked", tint = Color.White) }
+        }
     }
 }
 
@@ -317,7 +341,7 @@ fun CategoriesScreen(repo: Repo, s: Store, nav: Nav) {
             title = { Text("Delete ${c.name}?") },
             text = {
                 Column {
-                    Text("Move its spending, recurring payments, wordings and account links into:")
+                    Text("Move its spending, recurring payments, parsers and account links into:")
                     Gap(8.dp)
                     PickField("Move into", listOf(Pick<String?>(null, "No category")) + categoryPicks(s).filter { it.value != c.id }.map { Pick<String?>(it.value, it.label, it.icon, it.color) }, into, { into = it })
                 }
@@ -352,7 +376,7 @@ private fun CategoryRow(s: Store, c: Category, onEdit: () -> Unit, onDelete: () 
             }
         },
     ) {
-        Surface(onClick = onEdit, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Surface(onClick = onEdit, shape = shape, color = cardColor(), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ItemIcon(c.icon, c.name, parseColor(c.color))
                 HGap()
@@ -575,7 +599,7 @@ fun AlertsSettings(repo: Repo, s: Store, nav: Nav) {
     var access by remember { mutableStateOf(AlertListener.hasAccess(context)) }
     var pasting by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
-    InnerScreen("Reading alerts", nav) {
+    InnerScreen("Reading notifications", nav) {
         SectionCard(title = "Notification access") {
             Text(if (access) "On. Purrse reads the bank apps you pick below." else "Off. Purrse can't read alerts yet.")
             Gap(8.dp)
@@ -614,7 +638,7 @@ fun AlertsSettings(repo: Repo, s: Store, nav: Nav) {
             })
         }
         SectionCard(title = "Try it") {
-            Muted("Paste a bank alert from an SMS or email to test or teach a wording.")
+            Muted("Paste a bank alert from an SMS or email to test a parser or teach a new one.")
             Gap(8.dp)
             FilledTonalButton(onClick = { pasting = true }, shapes = ButtonDefaults.shapes()) { Text("Paste an alert") }
         }
@@ -690,7 +714,7 @@ fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
             // Wordings only point at an account or category by id, so those ids are left out of the file.
             val list = repo.store.value.patterns.map { it.copy(accountId = null, categoryId = null) }
             val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(wordingJson.encodeToString(ListSerializer(Pattern.serializer()), list).toByteArray()) } }.isSuccess }
-            message = if (ok) "Saved ${list.size} wordings." else "The file couldn't be saved."
+            message = if (ok) "Saved ${list.size} parsers." else "The file couldn't be saved."
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -701,26 +725,26 @@ fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
             }
             // Only wordings whose rule compiles are kept, and ones already here are skipped.
             val good = list?.filter { runCatching { Regex(it.regex) }.isSuccess }
-            if (good == null) { message = "That file isn't a list of wordings."; return@launch }
+            if (good == null) { message = "That file isn't a list of parsers."; return@launch }
             var added = 0
             repo.update { st ->
                 val fresh = good.filter { g -> st.patterns.none { it.regex == g.regex && it.app == g.app } }.map { it.copy(id = Repo.newId(), created = System.currentTimeMillis()) }
                 added = fresh.size
                 st.copy(patterns = st.patterns + fresh)
             }
-            message = "Added $added wording${if (added == 1) "" else "s"}. Check the account and category on each."
+            message = "Added $added parser${if (added == 1) "" else "s"}. Check the account and category on each."
         }
     }
-    InnerScreen("Alert wordings", nav, actions = {
+    InnerScreen("Notification parsers", nav, actions = {
         TextButton(onClick = { import.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
-        if (s.patterns.isNotEmpty()) TextButton(onClick = { export.launch("purrse-wordings.json") }) { Text("Export") }
+        if (s.patterns.isNotEmpty()) TextButton(onClick = { export.launch("purrse-parsers.json") }) { Text("Export") }
     }) {
-        Muted("How Purrse reads each bank's alerts. You teach one from an alert it couldn't read. Tap one to change what it picks up, its account or its category.")
+        Muted("A parser tells Purrse how to read one bank's notification. You teach one from an alert it couldn't read. Tap one to change what it picks up, its account or its category.")
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (s.patterns.isEmpty()) Muted("None yet. Teach one from Alerts to check, or import a file of wordings.")
+        if (s.patterns.isEmpty()) Muted("None yet. Teach one from Alerts to check, or import a file of parsers.")
         s.patterns.forEach { p ->
             val cat = s.categories.firstOrNull { it.id == p.categoryId }
-            Surface(onClick = { nav.push(Screen.Teach(null, p.id)) }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+            Surface(onClick = { nav.push(Screen.Teach(null, p.id)) }, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${s.settings.seenApps[p.app] ?: if (p.app.isEmpty()) "Any app" else p.app} · ${directionText(p.direction)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -736,7 +760,7 @@ fun PatternsScreen(repo: Repo, s: Store, nav: Nav) {
     deleting?.let { p ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete this wording?") },
+            title = { Text("Delete this parser?") },
             text = { Text("New alerts like it go to Alerts to check again. Transactions already read stay.") },
             confirmButton = { TextButton(onClick = { repo.launchUpdate { st -> st.copy(patterns = st.patterns.filter { it.id != p.id }) }; deleting = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },

@@ -96,6 +96,16 @@ import java.util.Locale
 
 val FieldShape = RoundedCornerShape(16.dp)
 
+/** Cards are white on the paper background, and a soft grey inside the white sheets. */
+val LocalCardColor = androidx.compose.runtime.compositionLocalOf<Color?> { null }
+
+@Composable
+fun cardColor(): Color = LocalCardColor.current ?: MaterialTheme.colorScheme.surfaceContainerLowest
+
+/** Fields keep a white fill on paper, and stay white with an outline inside sheets. */
+@Composable
+fun fieldColor(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
+
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
@@ -106,7 +116,7 @@ fun SectionCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = cardColor(),
     ) {
         Column(Modifier.padding(16.dp)) {
             if (title != null || trailing != null) {
@@ -150,6 +160,12 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
+                colors = androidx.compose.material3.ToggleButtonDefaults.toggleButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -180,6 +196,10 @@ fun Field(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = minLines == 1, minLines = minLines,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard), shape = FieldShape, modifier = modifier.fillMaxWidth(),
         placeholder = placeholder?.let { { Text(it) } },
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = fieldColor(), unfocusedContainerColor = fieldColor(),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        ),
     )
 }
 
@@ -192,7 +212,7 @@ fun AmountField(value: String, onChange: (String) -> Unit, label: String = "Amou
 @Composable
 fun ButtonField(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, trailingIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.ArrowDropDown) {
     Surface(
-        onClick = onClick, shape = FieldShape, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        onClick = onClick, shape = FieldShape, color = fieldColor(),
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).border(1.dp, MaterialTheme.colorScheme.outline, FieldShape),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

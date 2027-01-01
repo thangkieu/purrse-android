@@ -9,49 +9,71 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// The prototype's warm paper look: teal for Purrse, coral for spending.
+// Purrse's warm paper look. The accent is the user's pick in Settings; everything on it is white.
 private val Teal = Color(0xFF0F766E)
-private val Coral = Color(0xFFB4461F)
 
-private val Light = lightColorScheme(
-    primary = Teal,
+/** Accents dark enough for white text on top. */
+val AccentChoices = listOf(
+    "#0F766E" to "Teal", "#1565C0" to "Blue", "#3949AB" to "Indigo", "#6A1B9A" to "Purple",
+    "#AD1457" to "Pink", "#C62828" to "Red", "#B45309" to "Amber", "#2E7D32" to "Green", "#37474F" to "Slate",
+)
+
+/** Colours for money: red going out, green coming in. */
+data class MoneyColors(val out: Color, val into: Color)
+
+val LocalMoneyColors = staticCompositionLocalOf { MoneyColors(Color(0xFFC62828), Color(0xFF2E7D32)) }
+val LocalIsDark = staticCompositionLocalOf { false }
+
+private fun mix(a: Color, b: Color, t: Float) = Color(
+    red = a.red + (b.red - a.red) * t, green = a.green + (b.green - a.green) * t, blue = a.blue + (b.blue - a.blue) * t, alpha = 1f,
+)
+
+private fun lightScheme(accent: Color) = lightColorScheme(
+    primary = accent,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFCDEBE6),
-    onPrimaryContainer = Color(0xFF00201C),
+    primaryContainer = accent,
+    onPrimaryContainer = Color.White,
+    inversePrimary = mix(accent, Color.White, 0.5f),
     secondary = Color(0xFF5E5A52),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6E1D7),
-    onSecondaryContainer = Color(0xFF1C1B19),
-    tertiary = Coral,
+    secondaryContainer = mix(accent, Color.White, 0.84f),
+    onSecondaryContainer = mix(accent, Color.Black, 0.45f),
+    tertiary = Color(0xFFB4461F),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFFFDBCF),
     onTertiaryContainer = Color(0xFF3A0B00),
-    background = Color(0xFFF7F5F0),
+    background = Color(0xFFF5F3EE),
     onBackground = Color(0xFF1C1B19),
-    surface = Color(0xFFF7F5F0),
+    surface = Color(0xFFF5F3EE),
     onSurface = Color(0xFF1C1B19),
-    surfaceVariant = Color(0xFFE6E1D7),
+    surfaceVariant = Color(0xFFE8E4DC),
     onSurfaceVariant = Color(0xFF5E5A52),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF3F0EA),
-    surfaceContainer = Color(0xFFF0ECE4),
-    surfaceContainerHigh = Color(0xFFEFEBE3),
-    surfaceContainerHighest = Color(0xFFE6E1D7),
-    outline = Color(0xFFCFCAC0),
-    outlineVariant = Color(0xFFDDD8CE),
+    surfaceContainerLow = Color(0xFFF7F5F1),
+    surfaceContainer = Color(0xFFF1EEE8),
+    surfaceContainerHigh = Color(0xFFECE8E1),
+    surfaceContainerHighest = Color(0xFFE5E1D9),
+    outline = Color(0xFFBDB7AC),
+    outlineVariant = Color(0xFFE3DED5),
     error = Color(0xFFB3261E),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
 )
 
-private val Dark = darkColorScheme(
-    primary = Color(0xFF7FD4C8),
-    onPrimary = Color(0xFF003731),
-    primaryContainer = Color(0xFF0B5A54),
-    onPrimaryContainer = Color(0xFFCDEBE6),
+private fun darkScheme(accent: Color) = darkColorScheme(
+    primary = mix(accent, Color.White, 0.15f),
+    onPrimary = Color.White,
+    primaryContainer = accent,
+    onPrimaryContainer = Color.White,
     secondary = Color(0xFFCCC5B9),
-    secondaryContainer = Color(0xFF4A463F),
-    onSecondaryContainer = Color(0xFFE6E1D7),
+    onSecondary = Color(0xFF1C1B19),
+    secondaryContainer = mix(accent, Color(0xFF161512), 0.55f),
+    onSecondaryContainer = Color.White,
     tertiary = Color(0xFFFFB59C),
     tertiaryContainer = Color(0xFF7A2E10),
     onTertiaryContainer = Color(0xFFFFDBCF),
@@ -61,28 +83,32 @@ private val Dark = darkColorScheme(
     onSurface = Color(0xFFE9E4DA),
     surfaceVariant = Color(0xFF4A463F),
     onSurfaceVariant = Color(0xFFCCC5B9),
-    surfaceContainerLowest = Color(0xFF110F0D),
+    surfaceContainerLowest = Color(0xFF221F1C),
     surfaceContainerLow = Color(0xFF1E1C19),
-    surfaceContainer = Color(0xFF22201D),
-    surfaceContainerHigh = Color(0xFF2C2A26),
-    surfaceContainerHighest = Color(0xFF373430),
+    surfaceContainer = Color(0xFF282522),
+    surfaceContainerHigh = Color(0xFF2F2C28),
+    surfaceContainerHighest = Color(0xFF3A3632),
     outline = Color(0xFF959086),
-    outlineVariant = Color(0xFF4A463F),
+    outlineVariant = Color(0xFF3F3B36),
 )
 
-/** [theme] is "light", "dark" or "system", from Settings. */
+/** [theme] is "light", "dark" or "system", and [accent] a hex colour, both from Settings. */
 @Composable
-fun PurrseTheme(theme: String = "light", content: @Composable () -> Unit) {
+fun PurrseTheme(theme: String = "light", accent: String = "#0F766E", content: @Composable () -> Unit) {
     val dark = when (theme) {
         "dark" -> true
         "system" -> isSystemInDarkTheme()
         else -> false
     }
-    MaterialExpressiveTheme(
-        colorScheme = if (dark) Dark else Light,
-        motionScheme = MotionScheme.expressive(),
-        content = content,
-    )
+    val a = parseColor(accent)
+    val money = if (dark) MoneyColors(Color(0xFFFF8A80), Color(0xFF81C784)) else MoneyColors(Color(0xFFC62828), Color(0xFF2E7D32))
+    CompositionLocalProvider(LocalMoneyColors provides money, LocalIsDark provides dark) {
+        MaterialExpressiveTheme(
+            colorScheme = if (dark) darkScheme(a) else lightScheme(a),
+            motionScheme = MotionScheme.expressive(),
+            content = content,
+        )
+    }
 }
 
 fun parseColor(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Teal)

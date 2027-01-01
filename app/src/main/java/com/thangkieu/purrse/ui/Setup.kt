@@ -56,11 +56,18 @@ fun SetupFlow(repo: Repo, s: Store) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(0) }
     var addingAccount by remember { mutableStateOf(false) }
+    var pickingApps by remember { mutableStateOf(false) }
     var access by remember { mutableStateOf(AlertListener.hasAccess(context)) }
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
     val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val steps = 4
-    val noNav = Nav(push = {}, back = { addingAccount = false })
+    val noNav = Nav(push = {}, back = { addingAccount = false; pickingApps = false })
+
+    if (pickingApps) {
+        BackHandler { pickingApps = false }
+        BankAppsScreen(repo, s, noNav)
+        return
+    }
 
     if (addingAccount) {
         BackHandler { addingAccount = false }
@@ -102,6 +109,11 @@ fun SetupFlow(repo: Repo, s: Store) {
                             TextButton(onClick = { context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }) { Text("Open App info") }
                         }
                     }
+                    SectionCard(title = "Pick your bank apps") {
+                        Text(if (s.settings.alertApps.isEmpty()) "Purrse reads notifications only from the apps you pick, and never from any other app." else "${s.settings.alertApps.size} picked. Purrse reads only these.")
+                        Gap(8.dp)
+                        FilledTonalButton(onClick = { pickingApps = true }, shapes = ButtonDefaults.shapes()) { Text(if (s.settings.alertApps.isEmpty()) "Pick bank apps" else "Change") }
+                    }
                     if (Build.VERSION.SDK_INT >= 33) SectionCard(title = "Recurring reminders") {
                         Text("Purrse lets you know when it adds a monthly or yearly recurring payment.")
                         Gap(8.dp)
@@ -141,7 +153,7 @@ fun SetupFlow(repo: Repo, s: Store) {
                 }
                 3 -> {
                     Text("You're set", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    Text("When your first bank alert arrives, Purrse asks whether that app is a bank. If it can't read the wording yet, the alert waits in Alerts to check, where you tap the amount and the shop once to teach it.")
+                    Text("Purrse reads only the bank apps you picked. If it can't read a notification yet, the alert waits in Alerts to check, where you tap the amount and the shop once to teach it.")
                     Muted("To keep a copy, go to Settings > Backup file, restore and export and save the file somewhere safe.")
                     Credit()
                 }

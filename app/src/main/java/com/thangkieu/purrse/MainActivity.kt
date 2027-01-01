@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         openTx.value = target(intent)
         setContent {
             val s by com.thangkieu.purrse.data.Repo.get(this).store.collectAsStateWithLifecycle()
-            PurrseTheme(s.settings.theme) {
+            PurrseTheme(s.settings.theme, s.settings.accent) {
                 PurrseApp(openTx = openTx.value, onOpened = { openTx.value = null })
             }
         }

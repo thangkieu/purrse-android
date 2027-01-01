@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -56,9 +59,11 @@ import java.time.YearMonth
 
 @Composable
 fun PurrseSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-            content()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalCardColor provides MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+                content()
+            }
         }
     }
 }
@@ -72,15 +77,22 @@ fun FixedSheet(title: String, onClose: () -> Unit, content: @Composable ColumnSc
         sheetState = state,
         sheetGesturesEnabled = false,
         dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
+        // The sheet stops a little below the status bar, so the screen behind shows at the top.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val windowH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+        val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        Column(Modifier.fillMaxWidth().height(windowH - statusTop - 24.dp).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                content()
+            androidx.compose.runtime.CompositionLocalProvider(LocalCardColor provides MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    content()
+                }
             }
         }
     }
@@ -119,7 +131,7 @@ fun TxSheet(repo: Repo, s: Store, id: String, toast: (String) -> Unit, onClose: 
                 Text(txTitle(s, t), style = MaterialTheme.typography.titleLarge)
                 Muted("${txAccounts(s, t)} · ${whenText(t.time)}")
             }
-            Text(Money.format(t.amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(Money.format(t.amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
         }
         if (t.source.isNotEmpty()) { Gap(8.dp); Muted(t.source) }
         if (t.alertText.isNotEmpty()) {
@@ -329,47 +341,5 @@ fun InfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, fontWeight = FontWeight.Medium)
-    }
-}
-
-// ---------------- Month overview ----------------
-
-@Composable
-fun OverviewSheet(repo: Repo, s: Store, ym: YearMonth, onClose: () -> Unit) {
-    val o = repo.ledger.overview(s, ym)
-    val last = monthName(ym.minusMonths(1))
-    PurrseSheet(onClose) {
-        Text("${monthName(ym)} overview", style = MaterialTheme.typography.titleLarge)
-        Gap()
-        SectionCard {
-            InfoRow("Money in", Money.format(o.moneyIn))
-            InfoRow("Spent", Money.format(o.spent))
-            InfoRow("Spent in $last", Money.format(o.spentLastMonth))
-            InfoRow("Moved between accounts", Money.format(o.moved))
-            InfoRow("Untracked", Money.format(o.untracked, sign = true))
-        }
-        Label("Each account this month")
-        SectionCard {
-            o.accountChanges.forEach { (a, c) -> InfoRow(a.name, Money.format(c, sign = true)) }
-            if (o.accountChanges.isEmpty()) Muted("No accounts yet.")
-        }
-        Label("Categories vs $last")
-        SectionCard {
-            o.categories.forEachIndexed { i, (c, now, before) ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ItemIcon(c?.icon, c?.name ?: "?", parseColor(c?.color ?: "#8C8577"), 28.dp)
-                    HGap(8.dp)
-                    Text(c?.name ?: "No category", Modifier.weight(1f))
-                    Text(Money.short(now), fontWeight = FontWeight.Medium)
-                    HGap(8.dp)
-                    val d = now - before
-                    Muted(if (d == 0L) "same" else Money.short(d).let { if (d > 0) "+$it" else it })
-                }
-            }
-            if (o.categories.isEmpty()) Muted("No spending yet.")
-        }
-        Gap()
-        Muted("Balances are estimates from alerts and what you add. Set a real balance on any account when you check your bank.")
     }
 }

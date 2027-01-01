@@ -7,6 +7,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -122,7 +130,6 @@ sealed interface Sheet {
     data class TxDetail(val id: String) : Sheet
     data object Add : Sheet
     data class AccountDetail(val id: String) : Sheet
-    data object Overview : Sheet
 }
 
 @Composable
@@ -130,17 +137,32 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { Repo.get(context) }
     val s by repo.store.collectAsStateWithLifecycle()
+    val holder = rememberSaveableStateHolder()
     val stack = remember { mutableStateListOf<Screen>(Screen.Main) }
-    val nav = remember { Nav(push = { stack.add(it) }, back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }) }
+    val nav = remember {
+        Nav(push = { stack.add(it) }, back = { if (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex).toString()) })
+    }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     LaunchedEffect(openTx) {
         if (openTx != null) {
-            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+            while (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex).toString())
             if (openTx == com.thangkieu.purrse.MainActivity.INBOX) { sheet = null; stack.add(Screen.Inbox) } else sheet = Sheet.TxDetail(openTx)
             onOpened()
         }
     }
+
+    // Light status bar icons over the cover; dark ones on the paper background of inner screens.
+    val dark = LocalIsDark.current
+    val onCover = s.settings.setupDone && stack.last() == Screen.Main
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark && !onCover
+    }
+
+    // Older builds asked in Alerts to check whether an unpicked app was a bank. Purrse now reads picked apps only.
+    LaunchedEffect(Unit) { repo.launchUpdate { st -> if (st.inbox.any { it.newApp }) st.copy(inbox = st.inbox.filter { !it.newApp }) else st } }
 
     if (!s.settings.setupDone) {
         SetupFlow(repo, s)
@@ -156,29 +178,32 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
         transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) },
         label = "screen",
     ) { screen ->
-        when (screen) {
-            Screen.Main -> MainScreen(repo, s, nav, sheet) { sheet = it }
-            Screen.Inbox -> InboxScreen(repo, s, nav)
-            is Screen.Teach -> TeachScreen(repo, s, nav, screen.alertId, screen.patternId)
-            Screen.Search -> SearchScreen(s, nav) { sheet = Sheet.TxDetail(it); nav.back() }
-            Screen.Settings -> SettingsScreen(repo, s, nav)
-            Screen.Accounts -> AccountsSettings(repo, s, nav)
-            is Screen.AccountEdit -> AccountEditScreen(repo, s, nav, screen.id)
-            Screen.Categories -> CategoriesScreen(repo, s, nav)
-            Screen.Repeats -> RepeatsScreen(repo, s, nav)
-            is Screen.RepeatEdit -> RepeatEditScreen(repo, s, nav, screen.id)
-            Screen.Plan -> PlanScreen(repo, s, nav)
-            Screen.Goals -> GoalsScreen(repo, s, nav)
-            Screen.Alerts -> AlertsSettings(repo, s, nav)
-            Screen.BankApps -> BankAppsScreen(repo, s, nav)
-            Screen.Patterns -> PatternsScreen(repo, s, nav)
-            Screen.Data -> DataScreen(repo, s, nav)
-            Screen.Covers -> CoversPage(nav)
+        // Each screen keeps its own scroll position and fields while a screen on top of it is open.
+        holder.SaveableStateProvider(screen.toString()) {
+            when (screen) {
+                Screen.Main -> MainScreen(repo, s, nav, sheet) { sheet = it }
+                Screen.Inbox -> InboxScreen(repo, s, nav)
+                is Screen.Teach -> TeachScreen(repo, s, nav, screen.alertId, screen.patternId)
+                Screen.Search -> SearchScreen(s, nav) { sheet = Sheet.TxDetail(it); nav.back() }
+                Screen.Settings -> SettingsScreen(repo, s, nav)
+                Screen.Accounts -> AccountsSettings(repo, s, nav)
+                is Screen.AccountEdit -> AccountEditScreen(repo, s, nav, screen.id)
+                Screen.Categories -> CategoriesScreen(repo, s, nav)
+                Screen.Repeats -> RepeatsScreen(repo, s, nav)
+                is Screen.RepeatEdit -> RepeatEditScreen(repo, s, nav, screen.id)
+                Screen.Plan -> PlanScreen(repo, s, nav)
+                Screen.Goals -> GoalsScreen(repo, s, nav)
+                Screen.Alerts -> AlertsSettings(repo, s, nav)
+                Screen.BankApps -> BankAppsScreen(repo, s, nav)
+                Screen.Patterns -> PatternsScreen(repo, s, nav)
+                Screen.Data -> DataScreen(repo, s, nav)
+                Screen.Covers -> CoversPage(nav)
+            }
         }
     }
 }
 
-private enum class Tab(val label: String) { ACCOUNTS("Accounts"), SPENDING("Spending"), FLOWS("Flows") }
+private enum class Tab(val label: String) { ACCOUNTS("Accounts"), TRANSACTIONS("Transactions"), FLOW("Money flow"), SETTINGS("Settings") }
 
 @Composable
 fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?) -> Unit) {
@@ -192,6 +217,7 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
     val toast: (String) -> Unit = { msg -> scope.launch { snack.showSnackbar(msg) } }
     covers.onMessage = toast
     CoverMessages(covers.controller, snack)
+    val tabs = rememberSaveableStateHolder()
 
     // The cover folds with the scroll to a slim bar, and opens again when the list is back at the top.
     val density = LocalDensity.current
@@ -199,7 +225,7 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
     val maxH = homeCoverHeight(screenH, false)
     val minH = 64.dp + androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val range = with(density) { (maxH - minH).toPx() }.coerceAtLeast(1f)
-    var folded by remember { mutableFloatStateOf(0f) }
+    var folded by rememberSaveable { mutableFloatStateOf(0f) }
     val fold = remember(range) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -217,59 +243,69 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
             }
         }
     }
-    val progress = folded / range
+    val progress = (folded / range).coerceIn(0f, 1f)
 
     Scaffold(
         modifier = Modifier.nestedScroll(fold),
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = {
-                            Icon(
-                                when (t) {
-                                    Tab.ACCOUNTS -> Icons.Filled.AccountBox
-                                    Tab.SPENDING -> Icons.Filled.ShoppingCart
-                                    Tab.FLOWS -> Icons.AutoMirrored.Filled.List
-                                },
-                                null,
-                            )
-                        },
-                        label = { Text(t.label) },
-                    )
-                }
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                @Composable
+                fun item(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector) = NavigationBarItem(
+                    selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(t.label, maxLines = 1) },
+                )
+                item(Tab.ACCOUNTS, Icons.Filled.AccountBox)
+                item(Tab.TRANSACTIONS, Icons.AutoMirrored.Filled.List)
+                NavigationBarItem(
+                    selected = false, onClick = { setSheet(Sheet.Add) },
+                    icon = {
+                        Box(Modifier.size(52.dp, 40.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Add, "Add", tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    },
+                )
+                item(Tab.FLOW, Icons.Filled.Share)
+                item(Tab.SETTINGS, Icons.Filled.Settings)
             }
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { setSheet(Sheet.Add) }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add") })
         },
         snackbarHost = { SnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val headerH = with(density) { (maxH.toPx() - folded).toDp() }
+            val p = repo.ledger.period(ym)
             val (label, value) = when (tab) {
                 Tab.ACCOUNTS -> "Across all accounts (estimated)" to Money.format(repo.ledger.total(s))
-                Tab.SPENDING -> "Spent in ${monthName(ym)}" to Money.format(repo.ledger.spent(s, repo.ledger.period(ym)))
-                Tab.FLOWS -> "Moved in ${monthName(ym)}" to Money.format(
-                    s.txs.filter { it.kind == TxKind.TRANSFER && it.time in repo.ledger.period(ym).let { p -> p.start until p.end } }.sumOf { it.amount },
-                )
+                Tab.TRANSACTIONS -> "Spent in ${monthName(ym)}" to Money.format(repo.ledger.spent(s, p))
+                Tab.FLOW -> "Moved in ${monthName(ym)}" to Money.format(s.txs.filter { it.kind == TxKind.TRANSFER && it.time >= p.start && it.time < p.end }.sumOf { it.amount })
+                Tab.SETTINGS -> "Settings" to "${s.accounts.size} accounts"
             }
             CoverHeader(
-                covers = covers, height = headerH, progress = progress, parallax = folded / 2f,
-                label = label, value = value, ym = ym, inboxCount = s.inbox.size,
+                covers = covers, height = headerH, progress = progress, folded = folded,
+                label = label, value = value, ym = ym.takeIf { tab != Tab.SETTINGS }, inboxCount = s.inbox.size,
                 onPrev = { ymText = ym.minusMonths(1).toString() },
                 onNext = { if (ym < YearMonth.now()) ymText = ym.plusMonths(1).toString() },
-                onSearch = { nav.push(Screen.Search) }, onInbox = { nav.push(Screen.Inbox) }, onSettings = { nav.push(Screen.Settings) },
+                onSearch = { nav.push(Screen.Search) }, onInbox = { nav.push(Screen.Inbox) },
                 onCovers = { nav.push(Screen.Covers) },
             )
-            val mod = Modifier.weight(1f)
-            when (tab) {
-                Tab.ACCOUNTS -> AccountsTab(repo, s, ym, nav, setSheet, mod)
-                Tab.SPENDING -> SpendingTab(repo, s, ym, setSheet, mod)
-                Tab.FLOWS -> FlowsTab(repo, s, ym, setSheet, toast, mod)
+            AnimatedContent(
+                targetState = tab,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (slideInHorizontally(tween(260)) { it / 6 * dir } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(160)))
+                },
+                label = "tab",
+            ) { t ->
+                tabs.SaveableStateProvider(t.name) {
+                    val mod = Modifier.fillMaxSize()
+                    when (t) {
+                        Tab.ACCOUNTS -> AccountsTab(repo, s, ym, nav, setSheet, mod)
+                        Tab.TRANSACTIONS -> SpendingTab(repo, s, ym, setSheet, mod)
+                        Tab.FLOW -> FlowsTab(repo, s, ym, setSheet, toast, mod)
+                        Tab.SETTINGS -> SettingsList(repo, s, nav, mod)
+                    }
+                }
             }
         }
     }
@@ -279,29 +315,28 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
         is Sheet.TxDetail -> TxSheet(repo, s, sheet.id, toast) { setSheet(null) }
         Sheet.Add -> AddSheet(repo, s, toast) { setSheet(null) }
         is Sheet.AccountDetail -> AccountSheet(repo, s, sheet.id, nav, toast, { setSheet(Sheet.TxDetail(it)) }) { setSheet(null) }
-        Sheet.Overview -> OverviewSheet(repo, s, ym) { setSheet(null) }
     }
 }
 
 /**
  * The cover photo at the top: a tap shows the next cover, a long press opens the covers screen. With no cover,
- * Purrse's own blue-to-teal background shows. Words sit on a dark tint so they read on any picture.
+ * Purrse's own background shows. Words sit on a dark tint so they read on any picture, and once folded the bar
+ * turns solid accent so the words stay readable over anything.
  */
 @Composable
 private fun CoverHeader(
     covers: Covers,
     height: androidx.compose.ui.unit.Dp,
     progress: Float,
-    parallax: Float,
+    folded: Float,
     label: String,
     value: String,
-    ym: YearMonth,
+    ym: YearMonth?,
     inboxCount: Int,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSearch: () -> Unit,
     onInbox: () -> Unit,
-    onSettings: () -> Unit,
     onCovers: () -> Unit,
 ) {
     val state by covers.store.state.collectAsStateWithLifecycle(CoverState())
@@ -310,7 +345,11 @@ private fun CoverHeader(
     val loaded = rememberLoadedCover(state.showing, covers.files, width / fullH.value)
     var slide by remember { mutableStateOf(false) }
     val white = Color.White
-    Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(0.dp))) {
+    val density = LocalDensity.current
+    // The picture moves at half speed, but never so far that it leaves a gap under the bar.
+    val parallax = with(density) { (folded / 2f).coerceAtMost((fullH - height).toPx().coerceAtLeast(0f)) }
+    val accent = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxWidth().height(height).clipToBounds().background(Color(0xFF00201C))) {
         Box(
             Modifier.fillMaxWidth().height(fullH).graphicsLayer { translationY = -parallax }
                 .coverTouch(
@@ -332,13 +371,14 @@ private fun CoverHeader(
             if (shown != null) {
                 HomeCoverPicture(shown, play = progress < 0.6f, animate = true, slide = { slide.also { slide = false } }, modifier = Modifier.fillMaxSize())
             } else {
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF9FDAFD), Color(0xFF0F766E)))))
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF9FDAFD), accent))))
             }
-            // A dark teal tint behind the words, stronger on bright pictures, with a fade at the top.
             val tint = (shown?.shade ?: 0.5f).coerceIn(0.5f, 0.9f)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0xFF00201C).copy(alpha = tint * 0.75f)))))
             if (state.style.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = state.style.dim)))
         }
+        // Folded: a solid accent bar fades in behind the words.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((progress - 0.55f) / 0.35f).coerceIn(0f, 1f) }.background(accent))
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.app_icon), "Purrse", Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
@@ -351,7 +391,6 @@ private fun CoverHeader(
                 IconButton(onClick = onInbox) {
                     BadgedBox(badge = { if (inboxCount > 0) Badge { Text("$inboxCount") } }) { Icon(Icons.Filled.Notifications, "Alerts to check", tint = white) }
                 }
-                IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = white) }
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Row(
@@ -362,9 +401,11 @@ private fun CoverHeader(
                     Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelLarge)
                     Text(value, color = white, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                 }
-                IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = white) }
-                Text(ym.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)), color = white, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 14.dp))
-                IconButton(onClick = onNext, enabled = ym < YearMonth.now()) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = if (ym < YearMonth.now()) white else white.copy(alpha = 0.4f)) }
+                if (ym != null) {
+                    IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = white) }
+                    Text(ym.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)), color = white, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 14.dp))
+                    IconButton(onClick = onNext, enabled = ym < YearMonth.now()) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = if (ym < YearMonth.now()) white else white.copy(alpha = 0.4f)) }
+                }
             }
         }
     }

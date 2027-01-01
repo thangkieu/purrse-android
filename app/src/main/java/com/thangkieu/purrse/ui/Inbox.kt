@@ -61,7 +61,7 @@ fun InboxScreen(repo: Repo, s: Store, nav: Nav) {
             if (s.inbox.isEmpty()) item {
                 SectionCard {
                     Text("All caught up.")
-                    Muted("New alerts Purrse isn't sure about land here. Teach a wording once and Purrse reads the next ones by itself.")
+                    Muted("New alerts Purrse isn't sure about land here. Teach a parser once and Purrse reads the next ones by itself.")
                 }
             }
             items(s.inbox.sortedByDescending { it.time }, key = { it.id }) { a -> InboxCard(repo, s, a, nav) }
@@ -113,11 +113,11 @@ private fun InboxCard(repo: Repo, s: Store, a: PendingAlert, nav: Nav) {
                     (g.last4?.let { " · ··$it" } ?: "") + (acc?.let { " (${accountName(s, it)})" } ?: ""),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Muted("It's only a guess. Teach the wording to have Purrse read the next ones for sure.")
+            Muted("It's only a guess. Teach a parser to have Purrse read the next ones for sure.")
         } else Muted("Purrse couldn't find an amount. Teach it, or remove it if it isn't a transaction.")
         Gap(8.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { nav.push(Screen.Teach(a.id)) }, shapes = ButtonDefaults.shapes()) { Text("Teach this wording") }
+            Button(onClick = { nav.push(Screen.Teach(a.id)) }, shapes = ButtonDefaults.shapes()) { Text("Teach a parser") }
             if (g != null && repo.ledger.accountFor(s, g.last4, null) != null) FilledTonalButton(onClick = {
                 repo.launchUpdate { st ->
                     val r = Reading(g.amount, g.direction, g.merchant, g.last4, null)
@@ -198,10 +198,10 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
     val accId = reading?.let { repo.ledger.accountFor(s, it.last4, account) }
     val unknownCard = reading?.last4?.takeIf { l4 -> s.accounts.none { l4 in it.last4 } }
 
-    Scaffold(topBar = { BackBar(if (editing != null) "Edit wording" else "Teach this wording", nav) }) { pad ->
+    Scaffold(topBar = { BackBar(if (editing != null) "Edit parser" else "Teach a parser", nav) }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
             Muted(if (a != null) "${a.appLabel} · ${whenText(a.time)}" else "${s.settings.seenApps[app] ?: app.ifEmpty { "Any app" }} · the alert it was taught with")
-            if (editing != null && editing.amountSpan == null) { Gap(4.dp); Muted("This wording was saved before Purrse kept which words you picked. Pick them again.") }
+            if (editing != null && editing.amountSpan == null) { Gap(4.dp); Muted("This parser was saved before Purrse kept which words you picked. Pick them again.") }
             Gap(8.dp)
             Text("Tap the words that are the…", style = MaterialTheme.typography.titleMedium)
             Gap(8.dp)
@@ -232,7 +232,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
             Segmented(listOf(Direction.SPENT to "Spent", Direction.RECEIVED to "Coming in", Direction.MOVED_OUT to "Moved out"), direction, { direction = it })
             if (spans[Role.CARD] == null) {
                 Label("Which account is it for?")
-                Muted("This wording has no card digits, so Purrse uses this account for it.")
+                Muted("This notification has no card digits, so Purrse uses this account for it.")
                 Gap(4.dp)
                 PickField("Account", accountPicks(s), account, { account = it })
             }
@@ -241,7 +241,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
                 PickField("Link it to", accountPicks(s), linkTo, { linkTo = it })
             }
             if (direction == Direction.SPENT) {
-                Label("Category for every alert like this (optional)")
+                Label("Category for every notification like this (optional)")
                 Muted("Leave it on From the shop and Purrse learns each shop's category from your fixes.")
                 Gap(4.dp)
                 PickField("Category", listOf(Pick<String?>(null, "From the shop")) + categoryPicks(s).map { Pick<String?>(it.value, it.label, it.icon, it.color) }, category, { category = it })
@@ -287,7 +287,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
                     },
                     enabled = reading != null && (spans[Role.CARD] != null || account != null),
                     shapes = ButtonDefaults.shapes(),
-                ) { Text(if (editing != null) "Save changes" else "Save wording") }
+                ) { Text(if (editing != null) "Save changes" else "Save parser") }
             }
         }
     }

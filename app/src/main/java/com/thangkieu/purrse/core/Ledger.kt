@@ -27,6 +27,8 @@ data class Overview(
     val categories: List<Triple<Category?, Long, Long>>,
 )
 
+data class FlowLink(val from: String, val to: String, val amount: Long)
+
 data class IngestResult(val store: Store, val txId: String?, val note: String)
 
 /** All the sums and rules, on a [Store]. Nothing here touches Android, so it is tested on a computer. */
@@ -116,6 +118,36 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
             }
         }
         return out
+    }
+
+    /** Spending in [ym] from the 1st up to the end of [day] (clamped to the month), to compare the pace of two months. */
+    fun spentByDay(s: Store, ym: YearMonth, day: Int): Long {
+        val p = period(ym)
+        val d = day.coerceIn(1, ym.lengthOfMonth())
+        val end = ym.atDay(d).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return s.txs.filter { it.kind == TxKind.SPEND && it.time >= p.start && it.time < minOf(end, p.end) }.sumOf { it.amount }
+    }
+
+    /**
+     * The month's money as links for a flow chart: money in from each source into an account, moves between
+     * accounts, and spending out of each account. Node ids are "in:<source>", "acc:<account id>" and "spend".
+     */
+    fun flowLinks(s: Store, ym: YearMonth): List<FlowLink> {
+        val p = period(ym)
+        val inMonth = s.txs.filter { it.time >= p.start && it.time < p.end }
+        val out = mutableListOf<FlowLink>()
+        val income = inMonth.filter { it.kind == TxKind.INCOME && it.accountId != null }
+        // The three biggest sources by name, the rest together.
+        val bySource = income.groupBy { it.merchant.trim().ifEmpty { "Money in" } }.mapValues { (_, l) -> l.sumOf { it.amount } }
+        val top = bySource.entries.sortedByDescending { it.value }.take(3).map { it.key }.toSet()
+        income.groupBy { (if (it.merchant.trim().ifEmpty { "Money in" } in top) it.merchant.trim().ifEmpty { "Money in" } else "Other money in") to it.accountId!! }
+            .forEach { (k, l) -> out += FlowLink("in:${k.first}", "acc:${k.second}", l.sumOf { it.amount }) }
+        inMonth.filter { it.kind == TxKind.TRANSFER && it.accountId != null && it.toAccountId != null && it.accountId != it.toAccountId }
+            .groupBy { it.accountId!! to it.toAccountId!! }
+            .forEach { (k, l) -> out += FlowLink("acc:${k.first}", "acc:${k.second}", l.sumOf { it.amount }) }
+        inMonth.filter { it.kind == TxKind.SPEND && it.accountId != null }.groupBy { it.accountId!! }
+            .forEach { (acc, l) -> out += FlowLink("acc:$acc", "spend", l.sumOf { it.amount }) }
+        return out.filter { it.amount > 0 }
     }
 
     fun overview(s: Store, ym: YearMonth): Overview {
