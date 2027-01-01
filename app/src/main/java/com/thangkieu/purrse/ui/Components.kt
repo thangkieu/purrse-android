@@ -2,6 +2,7 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -513,8 +514,16 @@ fun updatedText(time: Long?): String = if (time == null) "No updates yet" else "
 fun Modifier.listCard(index: Int, lastIndex: Int): Modifier {
     val top = if (index == 0) 24.dp else 0.dp
     val bottom = if (index == lastIndex) 24.dp else 0.dp
+    val line = MaterialTheme.colorScheme.outlineVariant
     return fillMaxWidth()
         .background(cardColor(), RoundedCornerShape(top, top, bottom, bottom))
+        // A thin line between rows, inset from the card's sides.
+        .drawBehind {
+            if (index > 0) {
+                val inset = 16.dp.toPx()
+                drawLine(line, androidx.compose.ui.geometry.Offset(inset, 0f), androidx.compose.ui.geometry.Offset(size.width - inset, 0f), 1.dp.toPx())
+            }
+        }
         .padding(horizontal = 6.dp)
         .padding(top = if (index == 0) 6.dp else 0.dp, bottom = if (index == lastIndex) 6.dp else 0.dp)
 }
