@@ -2,6 +2,11 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.draggable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -114,28 +119,49 @@ fun RoundCheck(checked: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modif
     }
 }
 
-/** Slide a row left to show Delete. [onDelete] usually asks first; the row springs back either way. */
+/**
+ * Slide a row left to show a Delete button; tap it to delete. A full swipe, past most of the row, deletes at once.
+ * [onDelete] usually asks first, and the row slides back either way.
+ */
 @Composable
 fun SwipeToDelete(onDelete: () -> Unit, shape: RoundedCornerShape = RoundedCornerShape(20.dp), content: @Composable () -> Unit) {
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) onDelete(); false })
-    SwipeToDismissBox(
-        state = state,
-        enableDismissFromStartToEnd = false,
-        modifier = Modifier.clip(shape),
-        backgroundContent = {
-            val moving = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            Box(
-                Modifier.fillMaxSize().clip(shape).background(if (moving) MaterialTheme.colorScheme.error else Color.Transparent).padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
+    val scope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val revealPx = with(density) { 104.dp.toPx() }
+    var widthPx by remember { mutableStateOf(1f) }
+    val x = remember { androidx.compose.animation.core.Animatable(0f) }
+    fun settle(to: Float) = scope.launch { x.animateTo(to, androidx.compose.animation.core.spring(stiffness = 600f)) }
+    Box(Modifier.clip(shape).onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }) {
+        // The red layer behind the row, with the Delete button at its right end.
+        if (x.value < 0f) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.error), contentAlignment = Alignment.CenterEnd) {
+            Row(
+                Modifier.fillMaxHeight().width(with(density) { (-x.value).coerceAtLeast(revealPx).toDp() }).clickable { settle(0f); onDelete() },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (moving) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Delete", color = MaterialTheme.colorScheme.onError, fontWeight = FontWeight.SemiBold)
-                    HGap(8.dp)
-                    Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onError)
-                }
+                Icon(LineIcons.Trash, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onError)
+                HGap(6.dp)
+                Text("Delete", color = MaterialTheme.colorScheme.onError, fontWeight = FontWeight.SemiBold)
             }
-        },
-    ) { content() }
+        }
+        Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.toInt(), 0) }
+                .draggable(
+                    orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
+                    state = androidx.compose.foundation.gestures.rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceIn(-widthPx, 0f)) } },
+                    onDragStopped = { v ->
+                        when {
+                            x.value < -widthPx * 0.6f || (v < -3000f && x.value < -revealPx) -> { settle(0f); onDelete() }
+                            x.value < -revealPx / 2 || v < -800f -> settle(-revealPx)
+                            else -> settle(0f)
+                        }
+                    },
+                ),
+        ) {
+            content()
+            // While Delete shows, a tap on the row slides it back instead of opening it.
+            if (x.value < 0f) Box(Modifier.matchParentSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { settle(0f) })
+        }
+    }
 }
 
 /** A yes or no before something is deleted. */
