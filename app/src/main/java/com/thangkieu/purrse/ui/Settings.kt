@@ -102,8 +102,10 @@ import java.time.YearMonth
 import java.util.Date
 
 @Composable
-private fun NavRow(title: String, sub: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // A line icon in the accent colour, like the design.
+        if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary); HGap(16.dp) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (sub != null) Muted(sub)
@@ -140,39 +142,36 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
     var access by remember { mutableStateOf(AlertListener.hasAccess(context)) }
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionCard(title = "Set up once") {
+            NavRow("Accounts and cards", "${s.accounts.size} · icon, job, limit, card digits", LineIcons.Wallet) { nav.push(Screen.Accounts) }
+            NavRow("Categories", "${s.categories.size} · icons, swipe to delete", LineIcons.Tag) { nav.push(Screen.Categories) }
+            NavRow("Recurring", "${s.repeats.size} · monthly or yearly", LineIcons.Repeat) { nav.push(Screen.Repeats) }
+            NavRow("Monthly plan", "${s.plan.size} · salary and usual moves", LineIcons.Calendar) { nav.push(Screen.Plan) }
+            NavRow("Goals and caps", "${s.goals.size}", LineIcons.Flag) { nav.push(Screen.Goals) }
+            NavRow("Exchange rates", s.settings.ratesAt?.let { "From MAS · updated ${whenText(it).replaceFirstChar { c -> c.lowercase() }}" } ?: "From MAS · not fetched yet", LineIcons.Swap) { nav.push(Screen.Rates) }
+        }
+        SectionCard(title = "Reading alerts") {
+            NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts", LineIcons.Bell) { nav.push(Screen.Alerts) }
+            NavRow("Bank apps", "${s.settings.alertApps.size} picked · only these are read", LineIcons.Phone) { nav.push(Screen.BankApps) }
+            NavRow("Notification parsers", "${s.patterns.size} · edit, import or export", LineIcons.TextT) { nav.push(Screen.Patterns) }
+        }
         SectionCard(title = "Look") {
-            Label("Theme")
-            Segmented(listOf("light" to "Light", "dark" to "Dark", "system" to "System"), s.settings.theme, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(theme = v)) } })
+            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(LineIcons.Sun, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary); HGap(16.dp)
+                Text("Theme", style = MaterialTheme.typography.bodyLarge)
+            }
+            Segmented(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), s.settings.theme, { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(theme = v)) } })
+            Gap(8.dp)
             Label("Accent colour")
             AccentPicker(s.settings.accent) { v -> repo.launchUpdate { st -> st.copy(settings = st.settings.copy(accent = v)) } }
-            Gap(8.dp)
-            NavRow("Cover photos", "Photos or videos at the top. Tap for the next one.") { nav.push(Screen.Covers) }
-        }
-        SectionCard(title = "Set up once") {
-            NavRow("Accounts and cards", "${s.accounts.size} · job, limit, card digits") { nav.push(Screen.Accounts) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Categories", "${s.categories.size} · add, rename, recolour, merge") { nav.push(Screen.Categories) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Recurring", "${s.repeats.size} · monthly or yearly payments") { nav.push(Screen.Repeats) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Monthly plan", "${s.plan.size} · salary and usual moves") { nav.push(Screen.Plan) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Goals and caps", "${s.goals.size}") { nav.push(Screen.Goals) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Exchange rates", s.settings.ratesAt?.let { "From MAS · updated ${whenText(it).replaceFirstChar { c -> c.lowercase() }}" } ?: "From MAS · not fetched yet") { nav.push(Screen.Rates) }
-        }
-        SectionCard(title = "Reading notifications") {
-            NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts") { nav.push(Screen.Alerts) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Bank apps", "${s.settings.alertApps.size} picked · only these are read") { nav.push(Screen.BankApps) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Notification parsers", "${s.patterns.size} · edit, import or export") { nav.push(Screen.Patterns) }
+            Gap(4.dp)
+            NavRow("Cover photos", "Photos or videos at the top. Tap for the next one.", LineIcons.Image) { nav.push(Screen.Covers) }
         }
         SectionCard(title = "Your data") {
             InfoRow("Stored", "On this phone only")
             Muted("The only thing Purrse gets from the internet is MAS's daily exchange rates. Nothing about your money is sent.")
             InfoRow("Last backup", s.settings.lastBackup?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Never")
-            NavRow("Backup file, restore and export") { nav.push(Screen.Data) }
+            NavRow("Backup file, restore and export", "Save to a file, restore, or export as CSV", LineIcons.Book) { nav.push(Screen.Data) }
             Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
         }
         Credit()
