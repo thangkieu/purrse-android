@@ -255,9 +255,11 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
     val minH = 64.dp + androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val range = with(density) { (maxH - minH).toPx() }.coerceAtLeast(1f)
     var folded by rememberSaveable { mutableFloatStateOf(0f) }
+    var fabShown by remember { mutableStateOf(true) }
     val fold = remember(range) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -2f) fabShown = false else if (available.y > 2f) fabShown = true
                 if (available.y >= 0) return Offset.Zero
                 val before = folded
                 folded = (folded - available.y).coerceIn(0f, range)
@@ -282,20 +284,27 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
                 fun item(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector) = NavigationBarItem(
                     selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(t.label, maxLines = 1) },
                 )
-                item(Tab.ACCOUNTS, Icons.Filled.AccountBox)
-                item(Tab.TRANSACTIONS, Icons.AutoMirrored.Filled.List)
-                item(Tab.FLOW, Icons.Filled.Share)
-                item(Tab.SETTINGS, Icons.Filled.Settings)
+                item(Tab.ACCOUNTS, LineIcons.Wallet)
+                item(Tab.TRANSACTIONS, LineIcons.List)
+                item(Tab.FLOW, LineIcons.Flow)
+                item(Tab.SETTINGS, LineIcons.Gear)
             }
         },
         // Add floats over the list, icon only, so the bar keeps four roomy tabs.
+        // It hides while you scroll down and on Settings, so it doesn't cover what you're reading.
         floatingActionButton = {
-            androidx.compose.material3.FloatingActionButton(
-                onClick = { setSheet(Sheet.Add) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(18.dp),
-            ) { Icon(Icons.Filled.Add, "Add a transaction") }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = fabShown && tab != Tab.SETTINGS,
+                enter = androidx.compose.animation.scaleIn() + fadeIn(),
+                exit = androidx.compose.animation.scaleOut() + fadeOut(),
+            ) {
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { setSheet(Sheet.Add) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(18.dp),
+                ) { Icon(LineIcons.Plus, "Add a transaction") }
+            }
         },
         snackbarHost = { SnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -421,8 +430,12 @@ private fun CoverHeader(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelLarge)
-                    Text(value, color = white, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    androidx.compose.foundation.text.BasicText(
+                        value, maxLines = 1,
+                        style = MaterialTheme.typography.headlineMedium.copy(color = white, fontWeight = FontWeight.SemiBold),
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 28.sp),
+                    )
                 }
                 if (ym != null) {
                     IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = white) }

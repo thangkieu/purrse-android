@@ -281,7 +281,7 @@ private fun CompareHead(a: String, b: String) {
 @Composable
 private fun CompareRow(label: String, now: Long, before: Long, color: Color) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
         Text(Money.short(now), Modifier.width(92.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = color, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
         Text(Money.short(before), Modifier.width(92.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
     }
@@ -494,4 +494,33 @@ fun ParserCard(s: Store, p: Pattern, onClick: () -> Unit) {
             Muted(listOfNotNull(p.accountId?.let { "Counted under ${accountName(s, it)}" }, cat?.let { "Always ${it.name}" }).joinToString(" · ").ifEmpty { "Account from card digits · category from the shop" })
         }
     }
+}
+
+// ---------------- The prototype's own line icons ----------------
+
+private fun lineIcon(name: String, vararg paths: String): ImageVector {
+    val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    paths.forEach { d ->
+        b.addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toNodes(),
+            stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+    }
+    return b.build()
+}
+
+/** The bottom bar and Add icons from the design, drawn as lines like the prototype. */
+object LineIcons {
+    val Wallet = lineIcon("Wallet", "M6.5 6h11a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z", "M15 12.5h3")
+    val List = lineIcon(
+        "List", "M8 7h12M8 12h12M8 17h12",
+        "M3.6 7a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z", "M3.6 12a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z", "M3.6 17a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z",
+    )
+    val Flow = lineIcon("Flow", "M4 6h5c4 0 4 6 8 6h3M4 18h5c4 0 4-6 8-6")
+    val Gear = lineIcon(
+        "Gear", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z",
+        "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
+    )
+    val Plus = lineIcon("Plus", "M12 5v14M5 12h14")
 }
