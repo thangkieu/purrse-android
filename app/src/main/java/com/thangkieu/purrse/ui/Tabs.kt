@@ -635,6 +635,7 @@ private fun FullFlow(account: String, month: String, currency: String, left: Lis
                     val fitZoom = viewW / canvasW
                     var zoom by remember { mutableStateOf(1f) }
                     var pan by remember { mutableStateOf(Offset.Zero) }
+                    var tapAt by remember { mutableStateOf<Offset?>(null) }
                     // Keeps the chart on screen: no dragging past its edges.
                     fun clamp(p: Offset, z: Float): Offset {
                         val minX = (viewW - canvasW * z).coerceAtMost(0f)
@@ -652,14 +653,19 @@ private fun FullFlow(account: String, month: String, currency: String, left: Lis
                                 }
                             }
                             .pointerInput(Unit) {
-                                detectTapGestures(onDoubleTap = {
+                                detectTapGestures(onTap = { p ->
+                                    // From the screen to the chart's own coordinates. Tapping the same row again closes its box.
+                                    val c = (p - pan) / zoom
+                                    val was = tapAt
+                                    tapAt = if (was != null && (was - c).getDistance() < 24.dp.toPx()) null else c
+                                }, onDoubleTap = {
                                     if (zoom > fitZoom + 0.01f) { zoom = fitZoom; pan = clamp(Offset(0f, (viewH - viewH * fitZoom) / 2), fitZoom) }
                                     else { zoom = 1f; pan = Offset.Zero }
                                 })
                             },
                     ) {
                         WideFlow(
-                            left, right, inSum, midColor, account, currency,
+                            left, right, inSum, midColor, account, currency, tapAt,
                             // Wider than the screen, starting at its left edge.
                             Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
                                 .size(with(density) { canvasW.toDp() }, with(density) { viewH.toDp() })
@@ -670,70 +676,81 @@ private fun FullFlow(account: String, month: String, currency: String, left: Lis
                         )
                     }
                 }
-                Muted("Drag to move. Pinch out to see the whole chart. Double-tap to switch.", Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
+                Muted("Tap a row for details. Drag to move, pinch out to see it all.", Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
             }
         }
     }
 }
 
 /**
- * The wide chart: three columns (money in, the account, money out), each name and amount just right of its bar. Every
- * row gets at least enough height for its label, so small amounts never sit on top of each other; bars stay to scale.
+ * The wide chart: money in on the left with its labels to the left of the bars, the account in the middle with its
+ * name above, and money out on the right with labels to the right. Every row gets at least room for its label, so
+ * small amounts never overlap; bars stay to scale. [tapAt] is a tap in the chart's own coordinates: the row under it is
+ * highlighted with a box giving where the money went, the amount and its share.
  */
 @Composable
-private fun WideFlow(left: List<FlowNode>, right: List<FlowNode>, inSum: Long, midColor: Color, account: String, currency: String, modifier: Modifier) {
+private fun WideFlow(left: List<FlowNode>, right: List<FlowNode>, inSum: Long, midColor: Color, account: String, currency: String, tapAt: Offset?, modifier: Modifier) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val nameStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     val valueStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val midStyle = MaterialTheme.typography.titleSmall.copy(color = midColor)
+    val tipTitle = MaterialTheme.typography.labelLarge.copy(color = Color.White)
+    val tipValue = MaterialTheme.typography.titleMedium.copy(color = Color(0xFF7EE2B8))
+    val tipNote = MaterialTheme.typography.labelMedium.copy(color = Color(0xFFB8BEC9))
     Canvas(modifier) {
         val barW = 10.dp.toPx()
         val gap = 14.dp.toPx()
         val slot = 48.dp.toPx()
-        val top = 16.dp.toPx()
-        val usable = size.height - top * 2
-        val xL = 16.dp.toPx()
-        val xM = size.width * 0.45f
+        val top = 48.dp.toPx()
+        val usable = size.height - top - 16.dp.toPx()
+        val xL = size.width * 0.18f
+        val xM = size.width * 0.5f
         val xR = size.width * 0.80f
-        val total = maxOf(inSum, right.sumOf { it.amount }).coerceAtLeast(1).toFloat()
-        // Each row's height: its share, but never less than one label's room.
+        val outSum = right.sumOf { it.amount }
+        val total = maxOf(inSum, outSum).coerceAtLeast(1).toFloat()
+        val scale = usable / total
         fun rows(list: List<FlowNode>): List<Pair<Float, Float>> {
             if (list.isEmpty()) return emptyList()
             val room = usable - gap * (list.size - 1)
             val want = list.map { (it.amount / total * room).coerceAtLeast(slot) }
             val over = want.sum() - room
-            val big = want.withIndex().filter { it.value > slot }
-            val bigSum = big.sumOf { it.value.toDouble() }.toFloat()
-            val h = want.mapIndexed { i, w -> if (over > 0 && w > slot && bigSum > 0) (w - over * w / bigSum).coerceAtLeast(slot) else w }
+            val bigSum = want.filter { it > slot }.sum()
+            val h = want.map { w -> if (over > 0 && w > slot && bigSum > 0) (w - over * w / bigSum).coerceAtLeast(slot) else w }
             var y = top
             return h.map { hh -> (y to hh).also { y += hh + gap } }
         }
-        fun band(x0: Float, y0: Float, h0: Float, x1: Float, y1: Float, h1: Float, c: Color) {
+        val lr = rows(left)
+        val rr = rows(right)
+        // Which row the tap is on: the left half of the chart belongs to money in, the right half to money out.
+        val hitLeft = tapAt?.takeIf { it.x < xM }?.let { p -> lr.indexOfFirst { (y, h) -> p.y >= y - gap / 2 && p.y <= y + h + gap / 2 } }?.takeIf { it >= 0 }
+        val hitRight = tapAt?.takeIf { it.x > xM + barW }?.let { p -> rr.indexOfFirst { (y, h) -> p.y >= y - gap / 2 && p.y <= y + h + gap / 2 } }?.takeIf { it >= 0 }
+        val anyHit = hitLeft != null || hitRight != null
+        fun band(x0: Float, y0: Float, h0: Float, x1: Float, y1: Float, h1: Float, c: Color, on: Boolean) {
             val mid = (x0 + x1) / 2
             val path = androidx.compose.ui.graphics.Path().apply {
                 moveTo(x0, y0); cubicTo(mid, y0, mid, y1, x1, y1); lineTo(x1, y1 + h1); cubicTo(mid, y1 + h1, mid, y0 + h0, x0, y0 + h0); close()
             }
-            drawPath(path, c.copy(alpha = 0.35f))
+            drawPath(path, c.copy(alpha = if (!anyHit) 0.35f else if (on) 0.6f else 0.12f))
         }
-        fun label(name: String, amount: Long, x: Float, yMid: Float, style: androidx.compose.ui.text.TextStyle = nameStyle) {
+        fun label(name: String, value: String, x: Float, yMid: Float, alignEnd: Boolean, style: androidx.compose.ui.text.TextStyle = nameStyle) {
             val n = measurer.measure(name, style, maxLines = 1)
-            val v = measurer.measure(Money.format(amount, currency), valueStyle, maxLines = 1)
+            val v = measurer.measure(value, valueStyle, maxLines = 1)
             val y = yMid - (n.size.height + v.size.height) / 2f
-            drawText(n, topLeft = Offset(x, y))
-            drawText(v, topLeft = Offset(x, y + n.size.height))
+            drawText(n, topLeft = Offset(if (alignEnd) x - n.size.width else x, y))
+            drawText(v, topLeft = Offset(if (alignEnd) x - v.size.width else x, y + n.size.height))
         }
-        val midH = usable
-        val scale = midH / total
-        val lr = rows(left)
-        val rr = rows(right)
+        fun share(part: Long, of: Long) = if (of <= 0) "" else " (%.1f%%)".format(part * 100.0 / of)
+        var tip: Triple<String, Long, String>? = null
+        var tipAt = Offset.Zero
         var into = top
         left.forEachIndexed { i, n ->
             val (y, h) = lr[i]
             val bh = (n.amount * scale).coerceAtMost(h).coerceAtLeast(3f)
             val by = y + (h - bh) / 2
-            band(xL + barW, by, bh, xM, into, n.amount * scale, n.color)
+            band(xL + barW, by, bh, xM, into, n.amount * scale, n.color, hitLeft == i)
             drawRoundRect(n.color, Offset(xL, by), Size(barW, bh), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-            label(n.name, n.amount, xL + barW + 8.dp.toPx(), y + h / 2)
+            label(n.name, Money.format(n.amount, currency) + share(n.amount, inSum), xL - 8.dp.toPx(), y + h / 2, alignEnd = true)
+            if (hitLeft == i) { tip = Triple("${n.name} → $account", n.amount, share(n.amount, inSum).trim().removeSurrounding("(", ")") + " of money in"); tipAt = tapAt!! }
             into += n.amount * scale
         }
         var outOf = top
@@ -741,13 +758,34 @@ private fun WideFlow(left: List<FlowNode>, right: List<FlowNode>, inSum: Long, m
             val (y, h) = rr[i]
             val bh = (n.amount * scale).coerceAtMost(h).coerceAtLeast(3f)
             val by = y + (h - bh) / 2
-            band(xM + barW, outOf, n.amount * scale, xR, by, bh, n.color)
+            band(xM + barW, outOf, n.amount * scale, xR, by, bh, n.color, hitRight == i)
             drawRoundRect(n.color, Offset(xR, by), Size(barW, bh), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-            label(n.name, n.amount, xR + barW + 8.dp.toPx(), y + h / 2)
+            label(n.name, Money.format(n.amount, currency) + share(n.amount, outSum), xR + barW + 8.dp.toPx(), y + h / 2, alignEnd = false)
+            if (hitRight == i) { tip = Triple("$account → ${n.name}", n.amount, share(n.amount, outSum).trim().removeSurrounding("(", ")") + " of money out"); tipAt = tapAt!! }
             outOf += n.amount * scale
         }
-        drawRoundRect(midColor, Offset(xM, top), Size(barW * 1.4f, midH), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
-        label(account, inSum, xM + barW * 1.4f + 8.dp.toPx(), top + 40.dp.toPx(), midStyle)
+        drawRoundRect(midColor, Offset(xM, top), Size(barW * 1.4f, usable), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+        // The account's name and what came in, above its bar.
+        val mn = measurer.measure(account, midStyle, maxLines = 1)
+        val mv = measurer.measure("${Money.format(inSum, currency)} in", valueStyle, maxLines = 1)
+        drawText(mn, topLeft = Offset(xM + barW * 0.7f - mn.size.width / 2, top - mn.size.height - mv.size.height - 6.dp.toPx()))
+        drawText(mv, topLeft = Offset(xM + barW * 0.7f - mv.size.width / 2, top - mv.size.height - 6.dp.toPx()))
+        // The info box for a tapped row, kept inside the chart.
+        tip?.let { (title, amount, note) ->
+            val pad = 14.dp.toPx()
+            val maxW = 240.dp.toPx().toInt()
+            val t1 = measurer.measure(title, tipTitle, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
+            val t2 = measurer.measure(Money.format(amount, currency), tipValue)
+            val t3 = measurer.measure(note, tipNote, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
+            val w = maxOf(t1.size.width, t2.size.width, t3.size.width) + pad * 2
+            val h = t1.size.height + t2.size.height + t3.size.height + pad * 2 + 8.dp.toPx()
+            val x = (tipAt.x + 12.dp.toPx()).coerceAtMost(size.width - w - 8.dp.toPx())
+            val y = (tipAt.y - h - 12.dp.toPx()).coerceAtLeast(8.dp.toPx())
+            drawRoundRect(Color(0xFF111827), Offset(x, y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
+            drawText(t1, topLeft = Offset(x + pad, y + pad))
+            drawText(t2, topLeft = Offset(x + pad, y + pad + t1.size.height + 4.dp.toPx()))
+            drawText(t3, topLeft = Offset(x + pad, y + pad + t1.size.height + t2.size.height + 8.dp.toPx()))
+        }
     }
 }
 
