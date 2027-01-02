@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -613,7 +614,7 @@ private class FlowNode(val name: String, val amount: Long, val color: Color)
  * fitted view. It is drawn again at each size rather than stretched, so it stays sharp.
  */
 @Composable
-private fun FullFlow(account: String, month: String, height: androidx.compose.ui.unit.Dp, onClose: () -> Unit, chart: @Composable (Modifier) -> Unit) {
+private fun FullFlow(account: String, month: String, height: androidx.compose.ui.unit.Dp, onClose: () -> Unit, chart: @Composable (Modifier, Boolean) -> Unit) {
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         var zoom by remember { mutableStateOf(1f) }
         var pan by remember { mutableStateOf(Offset.Zero) }
@@ -631,18 +632,21 @@ private fun FullFlow(account: String, month: String, height: androidx.compose.ui
                         .pointerInput(Unit) {
                             detectTransformGestures { _, p, z, _ ->
                                 zoom = (zoom * z).coerceIn(1f, 4f)
-                                pan = if (zoom == 1f) Offset.Zero else pan + p
+                                pan += p
                             }
                         }
                         .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = 1f; pan = Offset.Zero }) },
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.TopCenter,
                 ) {
+                    // Drawn again on a bigger canvas, so labels show in full. When it is taller than the screen, drag
+                    // to see the rest.
                     chart(
-                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(height)
+                        Modifier.padding(horizontal = 12.dp).fillMaxWidth().requiredHeight(height)
                             .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
+                        true,
                     )
                 }
-                Muted("Pinch to zoom. Double-tap to fit.", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
+                Muted("Pinch to zoom, drag to move. Double-tap to fit.", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
             }
         }
     }
@@ -702,11 +706,13 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
         val rows = maxOf(left.size, right.size)
         val height = (200 + 44 * (rows - 3).coerceAtLeast(0)).coerceAtMost(420).dp
         // The chart, drawn at any size: small in the card, and larger on its full screen page.
-        val chart: @Composable (Modifier) -> Unit = { mod -> Canvas(mod) {
-            val nodeW = 10.dp.toPx()
-            val gap = 16.dp.toPx()
-            val leftRoom = 74.dp.toPx()
-            val rightRoom = 92.dp.toPx()
+        // [big] is the full screen page: wider label columns, more room between rows and names on up to two lines,
+        // so every name and amount shows in full instead of being cut short.
+        val chart: @Composable (Modifier, Boolean) -> Unit = { mod, big -> Canvas(mod) {
+            val nodeW = (if (big) 12 else 10).dp.toPx()
+            val gap = (if (big) 28 else 16).dp.toPx()
+            val leftRoom = if (big) size.width * 0.3f else 74.dp.toPx()
+            val rightRoom = if (big) size.width * 0.3f else 92.dp.toPx()
             val midLabel = 40.dp.toPx()
             val xL = leftRoom
             val xR = size.width - rightRoom - nodeW
@@ -725,7 +731,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
                 drawPath(path, c.copy(alpha = 0.35f))
             }
             fun label(n: FlowNode, x: Float, yMid: Float, room: Float, alignEnd: Boolean) {
-                val name = measurer.measure(n.name, nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room.toInt()))
+                val name = measurer.measure(n.name, nameStyle, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room.toInt()))
                 val value = measurer.measure(Money.short(n.amount, acc.currency), valueStyle, maxLines = 1)
                 val h = name.size.height + value.size.height
                 val y = (yMid - h / 2).coerceIn(0f, size.height - h)
@@ -763,9 +769,10 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
             }
         } }
         var full by rememberSaveable { mutableStateOf(false) }
-        chart(Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "Open full screen") { full = true })
+        chart(Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "Open full screen") { full = true }, false)
         Muted("Tap the chart to open it full screen and zoom in.")
-        if (full) FullFlow(acc.name, monthName(ym), (height.value * 1.6f).coerceAtLeast(420f).dp, { full = false }, chart)
+        // Tall enough that each name and amount has its own space beside its bar.
+        if (full) FullFlow(acc.name, monthName(ym), (rows * 76 + 80).coerceAtLeast(480).dp, { full = false }, chart)
     }
     // Every account's money in and out this month, in S$ so the bars compare. Tapping a row shows its chart above.
     val rows = accounts.mapNotNull { a ->
