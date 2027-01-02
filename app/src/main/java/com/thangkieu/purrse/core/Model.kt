@@ -166,8 +166,6 @@ data class PendingAlert(
     val text: String,
     val time: Long,
     val guess: Guess? = null,
-    /** The first alert from an app the user hasn't picked yet. */
-    val newApp: Boolean = false,
 )
 
 @Serializable
@@ -185,8 +183,6 @@ data class Settings(
     val alertApps: List<String> = emptyList(),
     /** Apps that posted something with an amount, so Settings can offer them. Package to label. */
     val seenApps: Map<String, String> = emptyMap(),
-    /** Apps the user said aren't banks. Their notifications are never read. */
-    val ignoredApps: List<String> = emptyList(),
     val mergeMinutes: Int = 5,
     /** "light", "dark" or "system". */
     val theme: String = "light",

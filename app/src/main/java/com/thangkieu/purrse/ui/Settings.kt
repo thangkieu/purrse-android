@@ -746,9 +746,8 @@ private fun setApp(repo: Repo, pkg: String, label: String, on: Boolean) = repo.l
     val set = st.settings
     st.copy(settings = set.copy(
         alertApps = if (on) (set.alertApps + pkg).distinct() else set.alertApps - pkg,
-        ignoredApps = if (on) set.ignoredApps - pkg else set.ignoredApps,
         seenApps = if (on && pkg !in set.seenApps) set.seenApps + (pkg to label) else set.seenApps,
-    ), inbox = if (on) st.inbox.map { if (it.app == pkg) it.copy(newApp = false) else it } else st.inbox)
+    ))
 }
 
 private val wordingJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false; prettyPrint = true }

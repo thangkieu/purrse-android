@@ -184,16 +184,6 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     }
 }
 
-/** Chips to pick several, kept for short lists inside a screen. */
-@Composable
-fun <T> MultiChips(options: List<Pair<T, String>>, selected: Set<T>, onToggle: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        options.forEach { (value, label) ->
-            FilterChip(selected = value in selected, onClick = { onToggle(value) }, label = { Text(label) })
-        }
-    }
-}
-
 /** A text field with Purrse's rounded corners. */
 @Composable
 fun Field(
@@ -495,7 +485,6 @@ fun Gap(h: Dp = 12.dp) = Spacer(Modifier.height(h))
 @Composable
 fun HGap(w: Dp = 12.dp) = Spacer(Modifier.width(w))
 
-fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1C1B19) else Color.White
 
 /** "Today, 8:12 AM", "Yesterday", "29 Dec". */
 fun whenText(time: Long, now: Long = System.currentTimeMillis()): String {

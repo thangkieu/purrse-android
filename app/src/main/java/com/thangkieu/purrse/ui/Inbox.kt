@@ -80,31 +80,6 @@ private fun InboxCard(repo: Repo, s: Store, a: PendingAlert, nav: Nav) {
             Text(a.text, Modifier.padding(12.dp).fillMaxWidth(), style = MaterialTheme.typography.bodyMedium)
         }
         Gap(8.dp)
-        if (a.newApp) {
-            Text("Is ${a.appLabel} one of your banks?", style = MaterialTheme.typography.bodyLarge)
-            Muted("Purrse only reads apps you pick. You can change this in Settings > Bank apps.")
-            Gap(8.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    repo.launchUpdate { st ->
-                        val st2 = st.copy(
-                            settings = st.settings.copy(alertApps = (st.settings.alertApps + a.app).distinct()),
-                            inbox = st.inbox.filter { it.id != a.id },
-                        )
-                        AlertListener.ingest(st2, repo, a.app, a.appLabel, a.text, a.time, a.guess)
-                    }
-                }, shapes = ButtonDefaults.shapes()) { Text("Yes, read it") }
-                OutlinedButton(onClick = {
-                    repo.launchUpdate { st ->
-                        st.copy(
-                            settings = st.settings.copy(ignoredApps = (st.settings.ignoredApps + a.app).distinct()),
-                            inbox = st.inbox.filter { it.app != a.app },
-                        )
-                    }
-                }, shapes = ButtonDefaults.shapes()) { Text("No, ignore it") }
-            }
-            return@SectionCard
-        }
         if (g != null) {
             val acc = repo.ledger.accountFor(s, g.last4, null)
             Text(
@@ -278,8 +253,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
                             val waiting = st.inbox
                             st = st.copy(inbox = emptyList())
                             waiting.forEach { w ->
-                                st = if (w.newApp) st.copy(inbox = st.inbox + w)
-                                else AlertListener.ingest(st, repo, w.app, w.appLabel, w.text, w.time, w.guess)
+                                st = AlertListener.ingest(st, repo, w.app, w.appLabel, w.text, w.time, w.guess)
                             }
                             st
                         }

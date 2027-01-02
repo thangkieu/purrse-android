@@ -734,14 +734,6 @@ private fun MonthGlance(repo: Repo, s: Store, ym: YearMonth, modifier: Modifier,
     }
 }
 
-@Composable
-private fun Stat(label: String, value: String, color: Color, modifier: Modifier) {
-    Column(modifier) {
-        Muted(label)
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
-    }
-}
-
 fun ordinal(d: Int): String = d.toString() + when {
     d in 11..13 -> "th"
     d % 10 == 1 -> "st"

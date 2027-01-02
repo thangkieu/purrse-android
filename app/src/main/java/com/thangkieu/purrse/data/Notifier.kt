@@ -52,8 +52,8 @@ object Notifier {
     private fun alert(context: Context, a: PendingAlert) {
         if (!allowed(context)) return
         val open = open(context, MainActivity.OPEN_INBOX, a.id)
-        val title = if (a.newApp) "Is ${a.appLabel} one of your banks?" else "A ${a.appLabel} alert to check"
-        val text = if (a.newApp) "Tap to say whether Purrse should read it." else "Purrse couldn't read it by itself. Tap to teach it once."
+        val title = "A ${a.appLabel} alert to check"
+        val text = "Purrse couldn't read it by itself. Tap to teach it once."
         post(context, a.id, NotificationCompat.Builder(context, ALERTS).setContentTitle(title).setContentText(text).setContentIntent(open)
             .setPublicVersion(NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.ic_notify).setContentTitle("An alert to check").build()))
     }

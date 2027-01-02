@@ -185,9 +185,6 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
         androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !dark
     }
 
-    // Older builds asked in Alerts to check whether an unpicked app was a bank. Purrse now reads picked apps only.
-    LaunchedEffect(Unit) { repo.launchUpdate { st -> if (st.inbox.any { it.newApp }) st.copy(inbox = st.inbox.filter { !it.newApp }) else st } }
-
     if (!s.settings.setupDone) {
         SetupFlow(repo, s, welcomed, onWelcomed = { welcomed = true })
         return
