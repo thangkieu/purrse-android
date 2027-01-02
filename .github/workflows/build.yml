@@ -53,28 +53,10 @@ jobs:
           cp app/build/outputs/bundle/release/app-release.aab signed/purrse.aab
           "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs signed/purrse.apk | head -3
           rm -f "$PURRSE_KEYSTORE_FILE"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: purrse-apk
-          path: |
-            signed/purrse.apk
-            signed/purrse.aab
-      - name: Upload test reports
+      - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports
-          path: app/build/reports/tests
+        run: find app/build/test-results -name '*.xml' -exec grep -l '<failure' {} + | xargs -r cat | head -200
 
-  smoke:
-    # Installs the app on an emulator, opens it and taps around to catch crashes.
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: purrse-apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,7 +74,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
           script: |
-            adb install -r purrse.apk
+            adb install -r signed/purrse.apk
             adb logcat -c
             adb shell am start -W -n com.thangkieu.purrse/.MainActivity
             sleep 6
@@ -119,36 +101,26 @@ jobs:
           git init -q && git checkout -q -b screenshots
           git add . && git -c user.name="purrse-ci" -c user.email="ci@users.noreply.github.com" commit -qm "Screenshots of build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" screenshots
-      - name: Upload smoke results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smoke-results
-          path: |
-            logcat.txt
-            monkey.txt
-            setup.png
-            main.png
-            after.png
-            shots/
 
-  release:
-    # The newest build of main on the Releases page, under the rolling "latest" tag, as purrse.apk.
-    needs: smoke
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: purrse-apk
-      - name: Publish latest APK
+      - name: Publish to the Releases page
+        # Straight from this job, so nothing is kept in GitHub's artifact storage.
+        # A push to main replaces the rolling "latest" pre-release; a v* tag makes an official release.
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          named="purrse-build-$GITHUB_RUN_NUMBER.apk"
-          cp purrse.apk "$named"
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "$named" purrse.apk purrse.aab --prerelease --title "Purrse (build ${{ github.run_number }})" \
-            --notes "Newest build from main. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play." \
-            --target "${{ github.sha }}"
+          cd signed
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+            cp purrse.apk "purrse-$tag.apk"
+            gh release create "$tag" "purrse-$tag.apk" purrse.apk purrse.aab --title "Purrse $tag" --latest --verify-tag \
+              --notes "Purrse $tag. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play."
+          else
+            named="purrse-build-$GITHUB_RUN_NUMBER.apk"
+            cp purrse.apk "$named"
+            gh release delete latest --yes --cleanup-tag || true
+            gh release create latest "$named" purrse.apk purrse.aab --prerelease --latest=false --title "Purrse (build ${{ github.run_number }})" \
+              --notes "Newest build from main, not an official release. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play." \
+              --target "${{ github.sha }}"
+          fi
