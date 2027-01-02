@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -610,14 +611,13 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
 private class FlowNode(val name: String, val amount: Long, val color: Color)
 
 /**
- * The money flow chart on its own full screen page: pinch to zoom, drag to move around, double-tap to go back to the
- * fitted view. It is drawn again at each size rather than stretched, so it stays sharp.
+ * The money flow chart on its own full screen page, drawn on a canvas about twice the screen's width so every name and
+ * amount has room beside its bar. It opens at normal size from the left: drag to move, pinch in to zoom, and pinch out
+ * until the whole chart fits the screen. Double-tap switches between the whole chart and normal size.
  */
 @Composable
-private fun FullFlow(account: String, month: String, height: androidx.compose.ui.unit.Dp, onClose: () -> Unit, chart: @Composable (Modifier, Boolean) -> Unit) {
+private fun FullFlow(account: String, month: String, currency: String, left: List<FlowNode>, right: List<FlowNode>, inSum: Long, midColor: Color, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        var zoom by remember { mutableStateOf(1f) }
-        var pan by remember { mutableStateOf(Offset.Zero) }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -627,28 +627,127 @@ private fun FullFlow(account: String, month: String, height: androidx.compose.ui
                         Muted("$account · $month")
                     }
                 }
-                Box(
-                    Modifier.weight(1f).fillMaxWidth().clipToBounds()
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, p, z, _ ->
-                                zoom = (zoom * z).coerceIn(1f, 4f)
-                                pan += p
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val viewW = constraints.maxWidth.toFloat()
+                    val viewH = constraints.maxHeight.toFloat()
+                    val canvasW = viewW * 2.2f
+                    val fitZoom = viewW / canvasW
+                    var zoom by remember { mutableStateOf(1f) }
+                    var pan by remember { mutableStateOf(Offset.Zero) }
+                    // Keeps the chart on screen: no dragging past its edges.
+                    fun clamp(p: Offset, z: Float): Offset {
+                        val minX = (viewW - canvasW * z).coerceAtMost(0f)
+                        val minY = (viewH - viewH * z).coerceAtMost(0f)
+                        return Offset(p.x.coerceIn(minX, 0f), p.y.coerceIn(minY, 0f))
+                    }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTransformGestures { centroid, p, z, _ ->
+                                    val nz = (zoom * z).coerceIn(fitZoom, 4f)
+                                    // Zoom around the fingers, then move by the drag.
+                                    val np = centroid - (centroid - pan) * (nz / zoom) + p
+                                    zoom = nz; pan = clamp(np, nz)
+                                }
                             }
-                        }
-                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = 1f; pan = Offset.Zero }) },
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    // Drawn again on a bigger canvas, so labels show in full. When it is taller than the screen, drag
-                    // to see the rest.
-                    chart(
-                        Modifier.padding(horizontal = 12.dp).fillMaxWidth().requiredHeight(height)
-                            .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
-                        true,
-                    )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = {
+                                    if (zoom > fitZoom + 0.01f) { zoom = fitZoom; pan = clamp(Offset(0f, (viewH - viewH * fitZoom) / 2), fitZoom) }
+                                    else { zoom = 1f; pan = Offset.Zero }
+                                })
+                            },
+                    ) {
+                        WideFlow(
+                            left, right, inSum, midColor, account, currency,
+                            // Wider than the screen, starting at its left edge.
+                            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                                .size(with(density) { canvasW.toDp() }, with(density) { viewH.toDp() })
+                                .graphicsLayer {
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                    scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
+                                },
+                        )
+                    }
                 }
-                Muted("Pinch to zoom, drag to move. Double-tap to fit.", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
+                Muted("Drag to move. Pinch out to see the whole chart. Double-tap to switch.", Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
             }
         }
+    }
+}
+
+/**
+ * The wide chart: three columns (money in, the account, money out), each name and amount just right of its bar. Every
+ * row gets at least enough height for its label, so small amounts never sit on top of each other; bars stay to scale.
+ */
+@Composable
+private fun WideFlow(left: List<FlowNode>, right: List<FlowNode>, inSum: Long, midColor: Color, account: String, currency: String, modifier: Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val nameStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    val valueStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val midStyle = MaterialTheme.typography.titleSmall.copy(color = midColor)
+    Canvas(modifier) {
+        val barW = 10.dp.toPx()
+        val gap = 14.dp.toPx()
+        val slot = 48.dp.toPx()
+        val top = 16.dp.toPx()
+        val usable = size.height - top * 2
+        val xL = 16.dp.toPx()
+        val xM = size.width * 0.45f
+        val xR = size.width * 0.80f
+        val total = maxOf(inSum, right.sumOf { it.amount }).coerceAtLeast(1).toFloat()
+        // Each row's height: its share, but never less than one label's room.
+        fun rows(list: List<FlowNode>): List<Pair<Float, Float>> {
+            if (list.isEmpty()) return emptyList()
+            val room = usable - gap * (list.size - 1)
+            val want = list.map { (it.amount / total * room).coerceAtLeast(slot) }
+            val over = want.sum() - room
+            val big = want.withIndex().filter { it.value > slot }
+            val bigSum = big.sumOf { it.value.toDouble() }.toFloat()
+            val h = want.mapIndexed { i, w -> if (over > 0 && w > slot && bigSum > 0) (w - over * w / bigSum).coerceAtLeast(slot) else w }
+            var y = top
+            return h.map { hh -> (y to hh).also { y += hh + gap } }
+        }
+        fun band(x0: Float, y0: Float, h0: Float, x1: Float, y1: Float, h1: Float, c: Color) {
+            val mid = (x0 + x1) / 2
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x0, y0); cubicTo(mid, y0, mid, y1, x1, y1); lineTo(x1, y1 + h1); cubicTo(mid, y1 + h1, mid, y0 + h0, x0, y0 + h0); close()
+            }
+            drawPath(path, c.copy(alpha = 0.35f))
+        }
+        fun label(name: String, amount: Long, x: Float, yMid: Float, style: androidx.compose.ui.text.TextStyle = nameStyle) {
+            val n = measurer.measure(name, style, maxLines = 1)
+            val v = measurer.measure(Money.format(amount, currency), valueStyle, maxLines = 1)
+            val y = yMid - (n.size.height + v.size.height) / 2f
+            drawText(n, topLeft = Offset(x, y))
+            drawText(v, topLeft = Offset(x, y + n.size.height))
+        }
+        val midH = usable
+        val scale = midH / total
+        val lr = rows(left)
+        val rr = rows(right)
+        var into = top
+        left.forEachIndexed { i, n ->
+            val (y, h) = lr[i]
+            val bh = (n.amount * scale).coerceAtMost(h).coerceAtLeast(3f)
+            val by = y + (h - bh) / 2
+            band(xL + barW, by, bh, xM, into, n.amount * scale, n.color)
+            drawRoundRect(n.color, Offset(xL, by), Size(barW, bh), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            label(n.name, n.amount, xL + barW + 8.dp.toPx(), y + h / 2)
+            into += n.amount * scale
+        }
+        var outOf = top
+        right.forEachIndexed { i, n ->
+            val (y, h) = rr[i]
+            val bh = (n.amount * scale).coerceAtMost(h).coerceAtLeast(3f)
+            val by = y + (h - bh) / 2
+            band(xM + barW, outOf, n.amount * scale, xR, by, bh, n.color)
+            drawRoundRect(n.color, Offset(xR, by), Size(barW, bh), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            label(n.name, n.amount, xR + barW + 8.dp.toPx(), y + h / 2)
+            outOf += n.amount * scale
+        }
+        drawRoundRect(midColor, Offset(xM, top), Size(barW * 1.4f, midH), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+        label(account, inSum, xM + barW * 1.4f + 8.dp.toPx(), top + 40.dp.toPx(), midStyle)
     }
 }
 
@@ -772,7 +871,7 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
         chart(Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "Open full screen") { full = true }, false)
         Muted("Tap the chart to open it full screen and zoom in.")
         // Tall enough that each name and amount has its own space beside its bar.
-        if (full) FullFlow(acc.name, monthName(ym), (rows * 76 + 80).coerceAtLeast(480).dp, { full = false }, chart)
+        if (full) FullFlow(acc.name, monthName(ym), acc.currency, left, right, inSum, midColor, { full = false })
     }
     // Every account's money in and out this month, in S$ so the bars compare. Tapping a row shows its chart above.
     val rows = accounts.mapNotNull { a ->
