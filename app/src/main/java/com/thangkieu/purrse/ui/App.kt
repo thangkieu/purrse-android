@@ -250,7 +250,8 @@ private enum class Tab(val label: String) { ACCOUNTS("Accounts"), TRANSACTIONS("
 fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?) -> Unit) {
     val context = LocalContext.current
     val covers = remember { Covers.get(context) }
-    var tab by rememberSaveable { mutableStateOf(Tab.ACCOUNTS) }
+    // Purrse opens on the Transactions tab; Back and rotation keep whichever tab you were on.
+    var tab by rememberSaveable { mutableStateOf(Tab.TRANSACTIONS) }
     var ymText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(ymText)
     val snack = remember { SnackbarHostState() }
