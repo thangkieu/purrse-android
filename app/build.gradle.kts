@@ -8,8 +8,7 @@ plugins {
 }
 
 // A v0.2.0 tag builds version 0.2.0. Every other build is "build <run number>".
-val releaseTag = System.getenv("GITHUB_REF_NAME")
-    ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" && it.startsWith("v") }
+val releaseTag = System.getenv("RELEASE_TAG")?.takeIf { it.startsWith("v") }
 
 android {
     namespace = "com.thangkieu.purrse"
