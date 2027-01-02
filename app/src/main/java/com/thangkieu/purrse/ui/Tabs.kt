@@ -317,8 +317,12 @@ fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
             Text("${list.size} in ${monthName(ym)}", style = MaterialTheme.typography.titleMedium)
         }
         if (list.isEmpty()) item(key = "none") { Muted("Nothing here yet. Transactions show up when a bank alert is read, or when you add one.") }
-        items(list, key = { it.id }) { t ->
-            Box(Modifier.animateItem()) { SwipeToDelete({ deleting = t }) { TxRow(s, t, viewing = acc) { setSheet(Sheet.TxDetail(t.id)) } } }
+        // Grouped under a heading for each day, so each row needs no time line of its own.
+        list.groupBy { java.time.Instant.ofEpochMilli(it.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.forEach { (day, txs) ->
+            item(key = "day-$day") { Text(dayText(day), Modifier.animateItem().padding(top = 4.dp, start = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(txs, key = { it.id }) { t ->
+                Box(Modifier.animateItem()) { SwipeToDelete({ deleting = t }) { TxRow(s, t, viewing = acc, showTime = false) { setSheet(Sheet.TxDetail(t.id)) } } }
+            }
         }
     }
     deleting?.let { t ->
@@ -374,7 +378,7 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
 }
 
 @Composable
-fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
+fun TxRow(s: Store, t: Tx, viewing: String? = null, showTime: Boolean = true, onClick: () -> Unit) {
     val cat = s.categories.firstOrNull { it.id == t.categoryId }
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -384,7 +388,7 @@ fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
                 if (acc != null) ItemIcon(acc.icon, acc.name, parseColor(acc.color)) else Avatar(t.merchant.ifEmpty { "?" }, parseColor("#8C8577"))
             }
             HGap()
-            // Name, then category and account, then the time on its own last line.
+            // Name, then category and account, then the time on its own last line unless a day heading shows it.
             Column(Modifier.weight(1f)) {
                 Text(txTitle(s, t), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (t.kind == TxKind.TRANSFER) {
@@ -395,7 +399,7 @@ fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
                         Muted(t.toAccountId?.let { accountName(s, it) } ?: "?", Modifier.weight(1f, fill = false), maxLines = 1)
                     }
                 } else Muted(listOfNotNull(cat?.name.takeIf { t.kind == TxKind.SPEND }, txAccounts(s, t)).joinToString(" · "), maxLines = 1)
-                Muted(whenText(t.time))
+                if (showTime) Muted(whenText(t.time))
             }
             Column(horizontalAlignment = Alignment.End) {
                 // No plus or minus: the colour says whether money came in or went out.
@@ -428,6 +432,13 @@ fun amountColor(t: Tx, viewing: String? = null): Color {
             else -> MaterialTheme.colorScheme.onSurface
         }
     }
+}
+
+/** A day heading: Today, Yesterday, then "Sat, 27 Dec" (with the year when it isn't this year). */
+fun dayText(day: java.time.LocalDate, today: java.time.LocalDate = java.time.LocalDate.now()): String = when (day) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> day.format(java.time.format.DateTimeFormatter.ofPattern(if (day.year == today.year) "EEE, d MMM" else "EEE, d MMM yyyy", java.util.Locale.getDefault()))
 }
 
 fun txTitle(s: Store, t: Tx): String = when (t.kind) {
