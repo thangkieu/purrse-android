@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.purr.covers)
+    implementation(libs.purr.drive)
 
     testImplementation(libs.junit)
 }

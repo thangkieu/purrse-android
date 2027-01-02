@@ -2,6 +2,8 @@
 
 package com.thangkieu.purrse.ui
 
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -170,9 +172,15 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
         }
         SectionCard(title = "Your data") {
             InfoRow("Stored", "On this phone only")
-            Muted("The only thing Purrse gets from the internet is MAS's daily exchange rates. Nothing about your money is sent.")
+            Muted("Purrse uses the internet for MAS's daily exchange rates, and for Google Drive backup if you turn it on. Backups go to your own Drive.")
             InfoRow("Last backup", s.settings.lastBackup?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Never")
-            NavRow("Backup file, restore and export", "Save to a file, restore, or export as CSV", LineIcons.Book) { nav.push(Screen.Data) }
+            val driveState by remember { com.thangkieu.purrse.data.DriveBackup.get(context).store.state }.collectAsState()
+            NavRow(
+                "Backup, restore and export",
+                if (driveState.connected) "Google Drive · " + (if (driveState.savedAt > 0) "last " + whenText(driveState.savedAt).replaceFirstChar { c -> c.lowercase() } else "no backup yet")
+                else "Google Drive, a file, or CSV",
+                LineIcons.Book,
+            ) { nav.push(Screen.Data) }
             Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
         }
         SectionCard(title = "About") {
@@ -839,9 +847,10 @@ fun DataScreen(repo: Repo, s: Store, nav: Nav) {
         }
     }
 
-    InnerScreen("Backup file, restore and export", nav) {
-        SectionCard(title = "Backup") {
-            Muted("Saves everything in one file, in any folder you pick. Cover photos stay on the phone and aren't in the file.")
+    InnerScreen("Backup, restore and export", nav) {
+        DriveSection(s)
+        SectionCard(title = "Backup file") {
+            Muted("Saves your data in one file, in any folder you pick. Cover photos and pictures aren't in the file; Google Drive backup includes them.")
             Gap(8.dp)
             Button(onClick = { backup.launch("purrse-backup-${LocalDate.now()}.json") }, shapes = ButtonDefaults.shapes()) { Text("Save a backup file") }
         }
@@ -890,6 +899,141 @@ fun DataScreen(repo: Repo, s: Store, nav: Nav) {
                 }
             },
             confirmButton = { TextButton(onClick = { goBack = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+// ---------------- Google Drive backup ----------------
+
+/**
+ * Google Drive backup, with the shared Purr Drive library: connect, back up now, weekly backup, restore from any phone's
+ * backup, and disconnect. Purrse only backs up; there is no sync between phones.
+ */
+@Composable
+private fun DriveSection(s: Store) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { com.thangkieu.purrse.data.DriveBackup.get(context) }
+    val state by db.store.state.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var after by remember { mutableStateOf<(suspend (String) -> Unit)?>(null) }
+    var backups by remember { mutableStateOf<List<uk.purrspective.drive.DriveFile>?>(null) }
+    var picked by remember { mutableStateOf<com.thangkieu.purrse.data.DriveBackup.Unpacked?>(null) }
+    var disconnecting by remember { mutableStateOf(false) }
+
+    // Runs [then] with a Drive token, showing Google's permission screen first if it asks for it.
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val next = after ?: return@rememberLauncherForActivityResult
+        after = null
+        when (val a = db.access.afterConsent(r.data)) {
+            is uk.purrspective.drive.DriveAuth.Token -> scope.launch { next(a.token) }
+            is uk.purrspective.drive.DriveAuth.Failed -> { busy = false; message = a.message }
+            else -> busy = false
+        }
+    }
+    fun withToken(pick: Boolean = false, then: suspend (String) -> Unit) {
+        busy = true; message = null
+        scope.launch {
+            when (val a = db.drive.authorize(pick)) {
+                is uk.purrspective.drive.DriveAuth.Token -> then(a.token)
+                is uk.purrspective.drive.DriveAuth.NeedsYou -> {
+                    after = then
+                    consent.launch(androidx.activity.result.IntentSenderRequest.Builder(a.ask.intentSender).build())
+                }
+                is uk.purrspective.drive.DriveAuth.Failed -> { busy = false; message = a.message }
+            }
+        }
+    }
+
+    SectionCard(title = "Google Drive") {
+        if (!state.connected) {
+            Muted("Backs up Purrse to a Purrse backups folder in your own Google Drive. Purrse can only see that folder. It keeps five backups for this phone, and you can restore one on a new phone.")
+            Gap(8.dp)
+            Button(enabled = !busy, onClick = {
+                withToken(pick = true) { t -> message = db.drive.connect(t) ?: "Connected. Your first backup is in Drive."; busy = false }
+            }, shapes = ButtonDefaults.shapes()) { Text(if (busy) "Connecting…" else "Connect Google Drive") }
+        } else {
+            InfoRow("Account", state.email ?: "Connected")
+            InfoRow("Last backup", if (state.savedAt > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(state.savedAt)) else "None yet")
+            if (state.copies > 0) InfoRow("Kept in Drive", "${state.copies} for this phone")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Back up every week", style = MaterialTheme.typography.bodyLarge)
+                    Muted(if (state.misses > 0) "The last weekly backup didn't go through. Tap Back up now." else "Even when Purrse is closed")
+                }
+                Switch(state.weekly, { on -> scope.launch { db.drive.setWeekly(on) } })
+            }
+            Gap(4.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = {
+                    withToken { t -> message = db.drive.backUp(t, automatic = false) ?: "Backed up to Drive."; busy = false }
+                }, shapes = ButtonDefaults.shapes()) { Text("Back up now") }
+                FilledTonalButton(enabled = !busy, onClick = {
+                    withToken { t ->
+                        db.drive.list(t).onSuccess { backups = it }.onFailure { message = it.message }
+                        busy = false
+                    }
+                }, shapes = ButtonDefaults.shapes()) { Text("Restore") }
+            }
+            TextButton(onClick = { disconnecting = true }) { Text("Disconnect") }
+        }
+        if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+
+    backups?.let { list ->
+        AlertDialog(
+            onDismissRequest = { backups = null },
+            title = { Text("Restore from Drive") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (list.isEmpty()) Muted("There are no Purrse backups in your Drive yet.")
+                    list.forEach { f ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                            backups = null
+                            withToken { t ->
+                                val zip = java.io.File(context.cacheDir, "drive-fetched.zip")
+                                when (val r = db.drive.fetch(t, f.id, zip)) {
+                                    uk.purrspective.drive.Fetched.Ready -> {
+                                        val u = withContext(Dispatchers.IO) { db.unpack(zip) }
+                                        zip.delete()
+                                        if (u == null) message = "That backup couldn't be read." else picked = u
+                                    }
+                                    uk.purrspective.drive.Fetched.Locked -> message = "That backup is locked, and Purrse doesn't lock its backups."
+                                    is uk.purrspective.drive.Fetched.Problem -> message = r.message
+                                }
+                                busy = false
+                            }
+                        }.padding(vertical = 8.dp)) {
+                            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.createdAt)), style = MaterialTheme.typography.bodyLarge)
+                            Muted(listOfNotNull(
+                                if (f.here) "This phone" else f.device,
+                                f.labels["transactions"]?.let { "$it transactions" },
+                            ).joinToString(" · "))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { backups = null }) { Text("Close") } },
+        )
+    }
+    picked?.let { u ->
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text("Replace everything with this backup?") },
+            text = { Text("The backup has ${u.store.accounts.size} accounts and ${u.store.txs.size} transactions. Now Purrse has ${s.accounts.size} accounts and ${s.txs.size} transactions. Purrse keeps a copy of what's here first, so you can go back.") },
+            confirmButton = { TextButton(onClick = { picked = null; scope.launch { db.restore(u); message = "Restored from Drive." } }) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = { picked = null }) { Text("Cancel") } },
+        )
+    }
+    if (disconnecting) {
+        AlertDialog(
+            onDismissRequest = { disconnecting = false },
+            title = { Text("Disconnect Google Drive?") },
+            text = { Text("Purrse stops backing up to Drive. The backups already in your Drive stay there.") },
+            confirmButton = { TextButton(onClick = { disconnecting = false; scope.launch { db.drive.disconnect(); message = null } }) { Text("Disconnect") } },
+            dismissButton = { TextButton(onClick = { disconnecting = false }) { Text("Cancel") } },
         )
     }
 }

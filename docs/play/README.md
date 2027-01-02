@@ -8,7 +8,7 @@ Checked against Google's pages on 2 January 2027. Google changes these rules, so
 - **Target API:** `targetSdk = 36` (Android 16), which Play has required since 31 Aug 2026.
 - **Version:** `versionCode` is the GitHub run number, so it goes up on every build.
 - **Release build:** minified, resources shrunk, not debuggable.
-- **Permissions:** INTERNET (exchange rates only), POST_NOTIFICATIONS, and the notification listener service. No SMS, call log, contacts, location or QUERY_ALL_PACKAGES. Bank apps are listed with a launcher `<queries>` intent, which needs no permission.
+- **Permissions:** INTERNET (exchange rates, and Google Drive backup when turned on), POST_NOTIFICATIONS, and the notification listener service. No SMS, call log, contacts, location or QUERY_ALL_PACKAGES. Bank apps are listed with a launcher `<queries>` intent, which needs no permission.
 - **In-app:** Settings > About shows Privacy policy, the version and the credit line.
 - **Website:** a homepage, privacy policy and terms are in `website/`, a Cloudflare Worker static site set up like Purrdo's. It isn't online yet. The app and listing expect the privacy policy at https://purrse.purrspective.uk/privacy.
 - **Store pictures:** `icon-512.png` (512 x 512, 32-bit PNG) and `feature-graphic.png` (1024 x 500, no alpha). The test phone now has a Pixel 6 screen (1080 x 2400), so the screenshots on the screenshots branch are big enough for the listing.
@@ -51,7 +51,7 @@ These are my reading of Google's forms. Check each one as you fill it in.
 - **App access:** nothing is behind a sign-in, so all functions are available without special access.
 - **Target audience:** 18 and over (it's a money app; stay out of the Families policy).
 - **Content rating:** fill in the questionnaire. Nothing in the app should raise the rating.
-- **Data safety:** Google counts data as "collected" only when it leaves the phone. Purrse sends no user data off the phone, so the answer should be that no data is collected or shared. The exchange rate request sends only the currency codes.
+- **Data safety:** Google counts data as "collected" when it leaves the phone. The exchange rate request sends only currency codes. Google Drive backup sends all of Purrse's data, but only to the user's own Drive, when they turn it on. I couldn't confirm how Google wants a backup to the user's own Drive declared, so read the form's notes on that before you answer. If you declare it, the data is financial info (transactions and balances) and photos, sent only at the user's choice, encrypted in transit (Drive uses HTTPS), and the user can delete it in their Drive.
 - **Financial features:** every app must fill this in. Purrse doesn't move money, lend, or give financial advice. I couldn't confirm whether Google lists budgeting or expense tracking as a feature to declare, so read the options on the form and pick what matches. https://support.google.com/googleplay/android-developer/answer/13849271
 - **Government app, news, health:** No.
 
@@ -60,6 +60,17 @@ These are my reading of Google's forms. Check each one as you fill it in.
 - **Notification access:** Purrse reads other apps' notifications. That isn't on Play's list of permissions with a declaration form, but Play's User Data policy expects a clear in-app explanation before the user turns it on. The setup screen and Settings > Notification access already say what Purrse reads and why. Reviewers may still ask, so the full description says it plainly too.
 - **Bank logos:** the icon set includes bank logos (DBS, UOB, OCBC, HSBC and others). Google can treat other companies' logos as an intellectual property or impersonation problem, above all in store screenshots. It's safer to take the listing screenshots with letter icons, or leave out the logo icons from the Play build.
 - **Bank names in screenshots:** the sample data uses real bank names like UOB One and Trust. That describes what the app does, but the same caution applies.
+
+## Google Drive backup (Google Cloud, once)
+
+Purrse uses the shared Purr Drive library, backup and restore only, with the `drive.file` permission.
+
+1. In Google Cloud, use your Purr project or make one for Purrse, and turn on the **Google Drive API**.
+2. **OAuth consent screen:** set it to **In production**. In Testing, Google ends the permission after seven days. With only the `drive.file` scope, Google shouldn't need a security review.
+3. **Credentials > Create OAuth client ID > Android:** package name `com.thangkieu.purrse`, SHA-1 `5F:9F:1A:DA:01:29:9B:2D:B1:B9:38:10:E2:76:A5:5F:6D:24:F2:18`. That is the Purrse key's certificate, printed in build 19's log (CN=Purrse).
+4. If Play ever signs with a key other than this one, add a second Android client with Play's app signing SHA-1 from Play Console > App integrity.
+
+Until the client exists, Connect Google Drive shows Google's error and nothing else changes.
 
 ## Your steps in Play Console
 

@@ -36,7 +36,7 @@
     <main class="wrap legal">
         <h1>Privacy policy</h1>
         <p class="meta">Purrse for Android. Last updated 2 January 2027.</p>
-        <p>Purrse is an app made by Thang Kieu (Jay) in Singapore. It reads the alerts your bank apps already send, so you can see your accounts, money moves and spending in one place. This policy explains what Purrse reads, where it keeps it and what leaves your phone. In short: everything stays on your phone, Purrse has no account, no ads and no analytics, and the only thing it fetches from the internet is the daily exchange rates.</p>
+        <p>Purrse is an app made by Thang Kieu (Jay) in Singapore. It reads the alerts your bank apps already send, so you can see your accounts, money moves and spending in one place. This policy explains what Purrse reads, where it keeps it and what leaves your phone. In short: everything stays on your phone unless you turn on Google Drive backup, which saves it to your own Drive. Purrse has no account of its own, no ads and no analytics.</p>
 
         <h2>Notifications Purrse reads</h2>
         <p>With your permission, Purrse uses Android's notification access to read notifications from the bank and card apps you tick in Settings &gt; Bank apps. It ignores every other app. From those alerts it picks out the amount, the shop and the last digits of the card or account, and saves them as a transaction on your phone. The alert text is not sent anywhere. You can turn notification access off at any time in Android's settings.</p>
@@ -48,13 +48,23 @@
           <li>The notification parsers you teach it, and the alerts waiting for you to check.</li>
           <li>Your settings, and the cover photos you pick, which Purrse keeps as its own copies.</li>
         </ul>
-        <p>This data stays in Purrse's private storage on your phone. It is not uploaded to us or to anyone else. Android's own app backup doesn't include it. Uninstalling Purrse or clearing its storage deletes it.</p>
+        <p>This data stays in Purrse's private storage on your phone. It is never sent to us, because Purrse has no server. It leaves your phone only in a backup you make, as described below. Android's own app backup doesn't include it. Uninstalling Purrse or clearing its storage deletes it.</p>
+
+        <h2>Google Drive backup</h2>
+        <p>If you connect Google Drive in Settings, Purrse saves a backup to a "Purrse backups" folder in your own Drive: when you connect, when you tap Back up now, and once a week if weekly backup is on. A backup holds everything listed above, including your cover photos and the pictures you picked for accounts and categories. It goes straight from your phone to Google; it doesn't pass through any server of ours.</p>
+        <ul>
+          <li>Purrse asks only for access to the files it makes in your Drive (Google's <code>drive.file</code> permission). It can't see your other files.</li>
+          <li>It keeps the five newest backups for each phone and deletes older ones it made.</li>
+          <li>Restoring replaces what is in Purrse, and Purrse keeps a copy of what was there first, so you can go back.</li>
+          <li>Disconnecting stops backups. The backups already in your Drive stay there until you delete them in Drive.</li>
+        </ul>
+        <p>Your backups in Drive are covered by Google's terms and privacy policy. Drive backup is off until you turn it on.</p>
 
         <h2>Permissions Purrse asks for</h2>
         <ul>
           <li><strong>Notification access:</strong> to read alerts from the bank apps you pick, as described above.</li>
           <li><strong>Notifications:</strong> to tell you when Purrse reads a new alert or writes a transaction. These are made on the phone.</li>
-          <li><strong>Internet:</strong> only for the daily exchange rates.</li>
+          <li><strong>Internet:</strong> only for the daily exchange rates, and for Google Drive backup when you turn it on.</li>
         </ul>
         <p>Purrse doesn't ask for your location, contacts, SMS, camera or microphone. To list the apps in Settings &gt; Bank apps, it looks only at apps that show an icon on your home screen.</p>
 
