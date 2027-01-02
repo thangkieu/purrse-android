@@ -103,13 +103,11 @@ object IconSet {
         SetIcon("pets_festive", "Pets (festive)", R.drawable.ic_set_pets_festive, flat = true),
         SetIcon("gifts_festive", "Gifts (festive)", R.drawable.ic_set_gifts_festive, flat = true),
         SetIcon("other_festive", "Other (festive)", R.drawable.ic_set_other_festive, flat = true),
-        // Older pictures with their own tile, kept for categories that already use them.
-        SetIcon("car", "Car", R.drawable.ic_set_car),
-        SetIcon("savings", "Savings", R.drawable.ic_set_savings),
     )
 
     // UOB TMRW was an app, not a bank; accounts that picked it get the UOB tile.
-    private val renamed = mapOf("uob_tmrw" to "uob")
+    // Car and Savings were older tiled pictures: categories that picked them get the closest picture in the set.
+    private val renamed = mapOf("uob_tmrw" to "uob", "car" to "taxi", "savings" to "other")
     fun find(icon: String?): SetIcon? = icon?.removePrefix("set:")?.let { n -> (renamed[n] ?: n).let { m -> all.firstOrNull { it.name == m } } }
 }
 
