@@ -173,7 +173,7 @@ private fun TxEditor(s: Store, t: Tx, onSave: (Tx) -> Unit, onDelete: () -> Unit
     var left by remember { mutableStateOf(if (t.chargedAmount != null && !t.estimated) Money.editText(kotlin.math.abs(t.amount)) else "") }
     val toCur = ledger.currencyOf(s, to)
     if (kind == TxKind.SPEND || kind == TxKind.INCOME || kind == TxKind.TRANSFER) {
-        Segmented(listOf(TxKind.SPEND to "Spending", TxKind.INCOME to "Money in", TxKind.TRANSFER to "Transfer"), kind, { kind = it })
+        Segmented(listOf(TxKind.SPEND to "Expense", TxKind.INCOME to "Income", TxKind.TRANSFER to "Transfer"), kind, { kind = it })
     }
     val foreign = kind != TxKind.TRANSFER && code != null && code != fromCur
     if (foreign && t.estimated && left.isEmpty()) Muted("${Money.format(kotlin.math.abs(t.amount), fromCur)} was worked out from the exchange rate. Type the amount from your statement to make it exact.")
@@ -235,7 +235,7 @@ fun AddSheet(repo: Repo, s: Store, toast: (String) -> Unit, onClose: () -> Unit)
     val plan = l.planStatus(s, YearMonth.now()).firstOrNull { !it.done && it.move.fromId == acc && it.move.toId == to && (cents == null || it.move.amount == cents) }
 
     FixedSheet("Add", onClose) {
-        Segmented(listOf(TxKind.SPEND to "Spending", TxKind.TRANSFER to "Transfer", TxKind.INCOME to "Money in"), kind, { kind = it })
+        Segmented(listOf(TxKind.SPEND to "Expense", TxKind.INCOME to "Income", TxKind.TRANSFER to "Transfer"), kind, { kind = it })
         if (kind == TxKind.TRANSFER) AmountField(amount, { amount = it }, label = "Amount sent (${com.thangkieu.purrse.core.Currencies.of(fromCur).symbol})")
         else ChargeFields(s, acc, "Amount", amount, { amount = it }, cur, { code = it }, left, { left = it })
         if (kind != TxKind.TRANSFER) Field(where, { where = it; if (kind == TxKind.SPEND && cat == null) cat = l.categoryFor(s, it) }, if (kind == TxKind.SPEND) "Where" else "From whom")

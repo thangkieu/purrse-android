@@ -434,8 +434,8 @@ fun txTitle(s: Store, t: Tx): String = when (t.kind) {
     TxKind.TRANSFER -> t.merchant.ifEmpty { "Transfer" }
     TxKind.UNTRACKED -> "Untracked"
     TxKind.OPENING -> "Starting balance"
-    TxKind.INCOME -> t.merchant.ifEmpty { "Money in" }
-    TxKind.SPEND -> t.merchant.ifEmpty { "Spending" }
+    TxKind.INCOME -> t.merchant.ifEmpty { "Income" }
+    TxKind.SPEND -> t.merchant.ifEmpty { "Expense" }
 }
 
 fun txAccounts(s: Store, t: Tx): String = when (t.kind) {
