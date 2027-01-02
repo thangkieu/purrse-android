@@ -281,8 +281,29 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
     var confirmDelete by remember { mutableStateOf(false) }
     val digits = last4.split(',', ' ').map { it.trim() }.filter { it.length == 4 && it.all(Char::isDigit) }
 
+    // Save sits in the top bar, beside the ⋮ menu, so it is always in view however long the form is.
+    val save: () -> Unit = {
+                val acc = Account(
+                    id = old?.id ?: Repo.newId(), name = name.trim(), type = type, job = job.trim(), color = color, icon = icon, last4 = digits,
+                    billFromId = if (type == AccountType.CARD) billFrom else null, monthlyLimit = Money.parse(limit)?.takeIf { it > 0 },
+                    foreignFeeBps = fee.toDoubleOrNull()?.takeIf { it > 0 && it < 100 }?.let { kotlin.math.round(it * 100).toInt() },
+                    meantFor = meant.toList(), sendsAlerts = alerts, order = old?.order ?: (s.accounts.maxOfOrNull { it.order } ?: -1) + 1,
+                    currency = currency,
+                )
+                val open = Money.parse(opening)?.takeIf { it > 0 }
+                repo.launchUpdate { st ->
+                    val accounts = if (old == null) st.accounts + acc else st.accounts.map { if (it.id == acc.id) acc else it }
+                    val txs = if (open != null) st.txs + Tx(Repo.newId(), TxKind.OPENING, if (type == AccountType.CARD) -open else open, System.currentTimeMillis(), acc.id, merchant = "Starting balance", source = "Set when you added the account") else st.txs
+                    st.copy(accounts = accounts, txs = txs)
+                }
+                if (onSaved != null) onSaved() else nav.back()
+    }
+
     InnerScreen(if (old == null) "Add account" else "Edit account", nav, actions = {
-        if (old != null) MoreMenu(listOf(MenuItem("Delete account", LineIcons.Trash) { confirmDelete = true }))
+        Button(onClick = save, enabled = name.isNotBlank(), shapes = ButtonDefaults.shapes(), contentPadding = PaddingValues(horizontal = 16.dp)) {
+            Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); HGap(6.dp); Text("Save")
+        }
+        if (old != null) MoreMenu(listOf(MenuItem("Delete account", LineIcons.Trash) { confirmDelete = true })) else HGap(12.dp)
     }) {
         IconPickField(icon, name.ifBlank { "?" }, color) { icon = it }
         Field(name, { name = it }, "Name", placeholder = "UOB One")
@@ -318,27 +339,6 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
             Switch(alerts, { alerts = it })
         }
         if (old == null) AmountField(opening, { opening = it }, label = if (type == AccountType.CARD) "What you owe now (optional, $sym)" else "Balance now (optional, $sym)")
-        Button(
-            onClick = {
-                val acc = Account(
-                    id = old?.id ?: Repo.newId(), name = name.trim(), type = type, job = job.trim(), color = color, icon = icon, last4 = digits,
-                    billFromId = if (type == AccountType.CARD) billFrom else null, monthlyLimit = Money.parse(limit)?.takeIf { it > 0 },
-                    foreignFeeBps = fee.toDoubleOrNull()?.takeIf { it > 0 && it < 100 }?.let { kotlin.math.round(it * 100).toInt() },
-                    meantFor = meant.toList(), sendsAlerts = alerts, order = old?.order ?: (s.accounts.maxOfOrNull { it.order } ?: -1) + 1,
-                    currency = currency,
-                )
-                val open = Money.parse(opening)?.takeIf { it > 0 }
-                repo.launchUpdate { st ->
-                    val accounts = if (old == null) st.accounts + acc else st.accounts.map { if (it.id == acc.id) acc else it }
-                    val txs = if (open != null) st.txs + Tx(Repo.newId(), TxKind.OPENING, if (type == AccountType.CARD) -open else open, System.currentTimeMillis(), acc.id, merchant = "Starting balance", source = "Set when you added the account") else st.txs
-                    st.copy(accounts = accounts, txs = txs)
-                }
-                if (onSaved != null) onSaved() else nav.back()
-            },
-            enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-            shapes = ButtonDefaults.shapes(),
-        ) { Text("Save") }
     }
     if (confirmDelete && old != null) AlertDialog(
         onDismissRequest = { confirmDelete = false },
