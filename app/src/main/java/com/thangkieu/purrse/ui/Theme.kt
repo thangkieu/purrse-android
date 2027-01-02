@@ -96,7 +96,8 @@ private fun darkScheme(accent: Color) = darkColorScheme(
 
 /**
  * Purrse's own sizes, taken from the prototype, in place of Material's defaults: smaller titles,
- * 15 sp body text and 13 sp secondary lines, so the screens look like the design.
+ * 15 sp body text and 13 sp secondary lines, so the screens look like the design. Lines sit a little apart
+ * (about 1.5 times the text size for body text), because Jay found them too close.
  */
 private fun ts(size: Int, weight: androidx.compose.ui.text.font.FontWeight, line: Int, spacing: Float = 0f) = androidx.compose.ui.text.TextStyle(
     fontSize = size.sp, fontWeight = weight, lineHeight = line.sp, letterSpacing = spacing.sp,
@@ -111,15 +112,15 @@ val PurrseType = androidx.compose.material3.Typography(
     headlineLarge = ts(30, W6, 36),
     headlineMedium = ts(28, W6, 34),
     headlineSmall = ts(24, W6, 30),
-    titleLarge = ts(20, W6, 26),
-    titleMedium = ts(16, W6, 22),
-    titleSmall = ts(14, W6, 20),
-    bodyLarge = ts(15, W4, 21),
-    bodyMedium = ts(14, W4, 20),
-    bodySmall = ts(13, W4, 18),
-    labelLarge = ts(14, W6, 20),
-    labelMedium = ts(12, W5, 16),
-    labelSmall = ts(11, W5, 14),
+    titleLarge = ts(20, W6, 28),
+    titleMedium = ts(16, W6, 24),
+    titleSmall = ts(14, W6, 22),
+    bodyLarge = ts(15, W4, 24),
+    bodyMedium = ts(14, W4, 22),
+    bodySmall = ts(13, W4, 20),
+    labelLarge = ts(14, W6, 22),
+    labelMedium = ts(12, W5, 18),
+    labelSmall = ts(11, W5, 16),
 )
 
 /** [theme] is "light", "dark" or "system", and [accent] a hex colour, both from Settings. */
