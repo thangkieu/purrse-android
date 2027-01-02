@@ -436,8 +436,9 @@ fun AccountDetailScreen(repo: Repo, s: Store, id: String, nav: Nav, toast: (Stri
                     HGap()
                     Column {
                         val bal = l.balance(s, a.id)
-                        Text(Money.format(bal, a.currency), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                        if (a.currency != com.thangkieu.purrse.core.Currencies.SGD) Muted(aboutSgd(s, bal, a.currency))
+                        val hide = s.settings.hideBalances
+                        Text(if (hide) masked(a.currency) else Money.format(bal, a.currency), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        if (a.currency != com.thangkieu.purrse.core.Currencies.SGD && !hide) Muted(aboutSgd(s, bal, a.currency))
                         Muted(updatedText(l.lastUpdated(s, a.id)))
                     }
                 }
@@ -644,6 +645,8 @@ object LineIcons {
     val Tag = lineIcon("Tag", "M4 12V5h7l9 9-7 7z", "M7.2 8.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z")
     val Repeat = lineIcon("Repeat", "M5 9a6 6 0 0 1 11 -2l2 2M19 15a6 6 0 0 1 -11 2l-2 -2", "M18 5v4h-4M6 19v-4h4")
     val Lock = lineIcon("Lock", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z", "M8 11V8a4 4 0 0 1 8 0v3")
+    val Eye = lineIcon("Eye", "M2.5 12s3.5-6.5 9.5-6.5s9.5 6.5 9.5 6.5s-3.5 6.5-9.5 6.5s-9.5-6.5-9.5-6.5z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z")
+    val EyeOff = lineIcon("EyeOff", "M2.5 12s3.5-6.5 9.5-6.5c1.6 0 3 .4 4.3 1.1M21.5 12s-3.5 6.5-9.5 6.5c-1.6 0-3-.4-4.3-1.1", "M4 4l16 16")
     val Check = lineIcon("Check", "M5 12.5l4.5 4.5L19 7.5")
     val Flag = lineIcon("Flag", "M6 21V4M6 4h11l-2 4l2 4H6")
     val Calendar = lineIcon("Calendar", "M6.5 5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5z", "M4 10h16M9 3v4M15 3v4")

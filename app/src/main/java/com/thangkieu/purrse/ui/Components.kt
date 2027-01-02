@@ -486,6 +486,9 @@ fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_V
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
+/** A balance hidden with the eye button: the currency's symbol and dots. */
+fun masked(code: String = com.thangkieu.purrse.core.Currencies.SGD) = "${com.thangkieu.purrse.core.Currencies.of(code).symbol} •••••"
+
 @Composable
 fun Gap(h: Dp = 12.dp) = Spacer(Modifier.height(h))
 

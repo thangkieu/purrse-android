@@ -324,7 +324,7 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
             val headerH = with(density) { (maxH.toPx() - folded).toDp() }
             val p = repo.ledger.period(ym)
             val (label, value) = when (tab) {
-                Tab.ACCOUNTS -> (if (s.accounts.any { it.currency != com.thangkieu.purrse.core.Currencies.SGD }) "Across all accounts, in SGD" else "Across all accounts (estimated)") to Money.format(repo.ledger.total(s))
+                Tab.ACCOUNTS -> (if (s.accounts.any { it.currency != com.thangkieu.purrse.core.Currencies.SGD }) "Across all accounts, in SGD" else "Across all accounts (estimated)") to (if (s.settings.hideBalances) masked() else Money.format(repo.ledger.total(s)))
                 Tab.TRANSACTIONS -> "Spent in ${monthName(ym)}" to Money.format(repo.ledger.spent(s, p))
                 Tab.FLOW -> "Moved in ${monthName(ym)}" to Money.format(s.txs.filter { it.kind == TxKind.TRANSFER && it.time >= p.start && it.time < p.end }.sumOf { repo.ledger.sgd(s, it) })
                 Tab.SETTINGS -> "Settings" to "${s.accounts.size} accounts"
@@ -332,6 +332,8 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
             CoverHeader(
                 covers = covers, height = headerH, progress = progress, folded = folded,
                 label = label, value = value, ym = null, inboxCount = s.inbox.size,
+                hidden = if (tab == Tab.ACCOUNTS) s.settings.hideBalances else null,
+                onHide = { repo.launchUpdate { st -> st.copy(settings = st.settings.copy(hideBalances = !st.settings.hideBalances)) } },
                 onPrev = { ymText = ym.minusMonths(1).toString() },
                 onNext = { if (ym < YearMonth.now()) ymText = ym.plusMonths(1).toString() },
                 onSearch = { nav.push(Screen.Search) }, onInbox = { nav.push(Screen.Inbox) },
@@ -378,6 +380,9 @@ private fun CoverHeader(
     value: String,
     ym: YearMonth?,
     inboxCount: Int,
+    /** Whether balances are hidden, or null where there's no eye button (every tab but Accounts). */
+    hidden: Boolean?,
+    onHide: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSearch: () -> Unit,
@@ -433,6 +438,9 @@ private fun CoverHeader(
                         Text(label, color = white.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         Text(value, color = white, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
+                }
+                if (hidden != null) IconButton(onClick = onHide) {
+                    Icon(if (hidden) LineIcons.EyeOff else LineIcons.Eye, if (hidden) "Show balances" else "Hide balances", tint = white)
                 }
                 IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = white) }
                 IconButton(onClick = onInbox) {

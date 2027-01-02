@@ -241,9 +241,10 @@ private fun AccountCard(repo: Repo, s: Store, a: Account, ym: YearMonth, handle:
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     val bal = l.balance(s, a.id)
-                    Text(Money.format(bal, a.currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    val hide = s.settings.hideBalances
+                    Text(if (hide) masked(a.currency) else Money.format(bal, a.currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     // Another currency shows about what it is in SGD; SGD accounts show when they last changed.
-                    if (a.currency != com.thangkieu.purrse.core.Currencies.SGD) Muted(aboutSgd(s, bal, a.currency))
+                    if (a.currency != com.thangkieu.purrse.core.Currencies.SGD && !hide) Muted(aboutSgd(s, bal, a.currency))
                     else Muted(updatedText(l.lastUpdated(s, a.id)))
                 }
             }

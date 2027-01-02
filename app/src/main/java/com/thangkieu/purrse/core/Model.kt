@@ -190,6 +190,8 @@ data class Settings(
     val mergeMinutes: Int = 5,
     /** "light", "dark" or "system". */
     val theme: String = "light",
+    /** Balances and the accounts total show as dots, for when someone can see the screen. */
+    val hideBalances: Boolean = false,
     /** Accent colour, as hex. */
     val accent: String = "#0F766E",
     /** Post a notification when an alert needs checking. */
