@@ -656,6 +656,9 @@ object LineIcons {
     val TextT = lineIcon("TextT", "M5 6h14M12 6v13M8 19h8")
     val Sun = lineIcon("Sun", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z", "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4 -1.4")
     val Image = lineIcon("Image", "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z", "M7.4 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z", "M5 17l5 -4l4 3l2 -2l3 3")
+    val External = lineIcon("External", "M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V8a2 2 0 0 1 2 -2h6")
+    val Cloud = lineIcon("Cloud", "M12 13v8M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2M8 17l4 -4l4 4")
+    val Shield = lineIcon("Shield", "M12 22s8 -4 8 -10V5l-8 -3l-8 3v7c0 6 8 10 8 10z")
     val Book = lineIcon("Book", "M5 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0 -2 -2H5zM19 5h-4a2 2 0 0 0 -2 2v12a2 2 0 0 1 2 -2h4z")
     val Grip = lineIcon(
         "Grip",

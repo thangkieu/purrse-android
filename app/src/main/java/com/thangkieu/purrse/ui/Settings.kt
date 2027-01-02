@@ -105,7 +105,7 @@ import java.time.YearMonth
 import java.util.Date
 
 @Composable
-private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, line: Boolean = true, onClick: () -> Unit) {
+private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, line: Boolean = true, external: Boolean = false, onClick: () -> Unit) {
     // A thin line above every option but the first in its box, starting under the text like the design's lists.
     if (line) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = if (icon != null) 40.dp else 0.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -115,7 +115,9 @@ private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (sub != null) Muted(sub)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Opens outside Purrse (a web page): the external mark, not the arrow for a page inside the app.
+        if (external) Icon(LineIcons.External, "Opens in your browser", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -173,25 +175,27 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
             NavRow("Cover photos", "Photos or videos at the top. Tap for the next one.", LineIcons.Image) { nav.push(Screen.Covers) }
         }
         SectionCard(title = "Your data") {
-            InfoRow("Stored", "On this phone only")
-            Muted("Purrse uses the internet for MAS's daily exchange rates, and for Google Drive backup if you turn it on. Backups go to your own Drive.")
-            InfoRow("Last backup", s.settings.lastBackup?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Never")
             val driveState by remember { com.thangkieu.purrse.data.DriveBackup.get(context).store.state }.collectAsState()
+            val fileBackup = s.settings.lastBackup?.let { "last file backup " + whenText(it).replaceFirstChar { c -> c.lowercase() } }
             NavRow(
                 "Backup, restore and export",
                 if (driveState.connected) "Google Drive · " + (if (driveState.savedAt > 0) "last " + whenText(driveState.savedAt).replaceFirstChar { c -> c.lowercase() } else "no backup yet")
-                else "Google Drive, a file, or CSV",
-                LineIcons.Book,
+                else fileBackup?.replaceFirstChar { it.uppercase() } ?: "Google Drive, a file, or CSV",
+                LineIcons.Cloud, line = false,
             ) { nav.push(Screen.Data) }
-            androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 40.dp, bottom = 8.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
+            Gap(6.dp)
+            // One short note in place of three rows: where the data lives and the only times Purrse goes online.
+            Muted("Everything stays on this phone. Purrse only goes online for MAS's daily exchange rates and your own Google Drive backups. No bank logins.")
         }
         SectionCard(title = "About") {
-            NavRow("Privacy policy", "What Purrse reads and keeps", LineIcons.Book, line = false) {
+            val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
+            Text("Purrse ${version}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Gap(4.dp)
+            Muted("A spending and cash-flow tracker for your accounts in Singapore. It reads the notifications of the bank apps you pick, with no subscriptions and no ads.")
+            Gap(8.dp)
+            NavRow("Privacy policy", "What Purrse reads and keeps", LineIcons.Shield, external = true) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL)))
             }
-            val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
-            InfoRow("Version", version)
         }
         Credit()
     }
