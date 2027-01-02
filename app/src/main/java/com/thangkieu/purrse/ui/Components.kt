@@ -55,6 +55,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
@@ -420,24 +425,86 @@ fun IconPickField(icon: String?, name: String, color: String, onChange: (String?
         Gap(8.dp)
         FilledTonalButton(onClick = { open = true }, shapes = ButtonDefaults.shapes()) { Text("Change icon") }
     }
+    val repo = remember { Repo.get(context) }
+    val s by repo.store.collectAsState()
+    var store by remember { mutableStateOf(false) }
+    val added = s.settings.iconPacks
     if (open) FullScreen("Icon", { open = false }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            // The Icons Store: every set, with the ones added so far shown below.
+            Surface(onClick = { store = true }, shape = RoundedCornerShape(24.dp), color = cardColor(), modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                        Icon(LineIcons.Store, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    HGap(14.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text("Icons Store", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Muted("${IconSet.packs.size} sets · ${IconSet.packs.count { it.id in added }} downloaded")
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Gap(12.dp)
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, shapes = ButtonDefaults.shapes()) { Text("Upload a picture") }
                 TextButton(onClick = { onChange(null); open = false }) { Text("Use letters") }
             }
             Gap(8.dp)
             LazyVerticalGrid(GridCells.Adaptive(76.dp), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(IconSet.all, key = { it.name }) { s ->
-                    val chosen = icon == "set:${s.name}"
-                    Column(
-                        Modifier.clip(RoundedCornerShape(16.dp)).background(cardColor()).clickable { onChange("set:${s.name}"); open = false }
-                            .then(if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier).padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ItemIcon("set:${s.name}", s.label, MaterialTheme.colorScheme.primary, 56.dp)
-                        Text(s.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconSet.packs.filter { it.id in added }.forEach { pack ->
+                    item(key = "h-${pack.id}", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Text(pack.name, Modifier.padding(start = 4.dp, top = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    items(IconSet.inPack(pack.id), key = { it.name }) { si ->
+                        val chosen = icon == "set:${si.name}"
+                        Column(
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(cardColor()).clickable { onChange("set:${si.name}"); open = false }
+                                .then(if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier).padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ItemIcon("set:${si.name}", si.label, MaterialTheme.colorScheme.primary, 56.dp)
+                            Text(si.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (store) FullScreen("Icons Store", { store = false }) { pad ->
+        IconsStore(added, Modifier.padding(pad)) { id, add ->
+            repo.launchUpdate { st -> st.copy(settings = st.settings.copy(iconPacks = if (add) (st.settings.iconPacks + id).distinct() else st.settings.iconPacks - id)) }
+        }
+    }
+}
+
+/**
+ * Every icon set, each with a preview and a Download button. Sets ship inside Purrse, so Download only adds the set to
+ * the picker. Removing one keeps its icons on any category or account already using them.
+ */
+@Composable
+private fun IconsStore(added: List<String>, modifier: Modifier, onSet: (String, Boolean) -> Unit) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Muted("Download a set to use its icons. Sets are built into Purrse, so this works offline.")
+        IconSet.packs.forEach { pack ->
+            val icons = IconSet.inPack(pack.id)
+            val on = pack.id in added
+            SectionCard {
+                Text(pack.name, style = MaterialTheme.typography.titleMedium)
+                Muted("${icons.size} icons · ${pack.about}")
+                Gap(10.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    icons.take(5).forEach { ItemIcon("set:${it.name}", it.label, MaterialTheme.colorScheme.primary, 44.dp) }
+                }
+                Gap(12.dp)
+                when {
+                    on && pack.builtIn -> Text("✓ Downloaded", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    on -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("✓ Downloaded", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        HGap(12.dp)
+                        TextButton(onClick = { onSet(pack.id, false) }) { Text("Remove") }
+                    }
+                    else -> Button(onClick = { onSet(pack.id, true) }, shapes = ButtonDefaults.shapes()) { Text("Download") }
                 }
             }
         }

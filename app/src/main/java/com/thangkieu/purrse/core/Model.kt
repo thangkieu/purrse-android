@@ -199,6 +199,8 @@ data class Settings(
     val theme: String = "light",
     /** Balances and the accounts total show as dots, for when someone can see the screen. */
     val hideBalances: Boolean = false,
+    /** Icon sets added from the Icons Store; bank letters and line icons come added. */
+    val iconPacks: List<String> = listOf("banks", "lines"),
     /** Accent colour, as hex. */
     val accent: String = "#0F766E",
     /** Post a notification when an alert needs checking. */

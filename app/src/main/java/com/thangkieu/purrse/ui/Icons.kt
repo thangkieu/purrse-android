@@ -35,7 +35,13 @@ import kotlin.math.max
  * A picture icon has [res]. A bank icon is its short name on a coloured tile, drawn by the app, with no logo.
  */
 /** [flat] pictures have no tile of their own, so Purrse draws them on a soft tile in the item's colour. */
-data class SetIcon(val name: String, val label: String, val res: Int? = null, val short: String? = null, val bg: Long = 0xFF0F766E, val fg: Long = 0xFFFFFFFF, val flat: Boolean = false)
+data class SetIcon(val name: String, val label: String, val res: Int? = null, val short: String? = null, val bg: Long = 0xFF0F766E, val fg: Long = 0xFFFFFFFF, val flat: Boolean = false) {
+    /** Which Icons Store set it belongs to. */
+    val pack: String get() = when { short != null -> "banks"; name.endsWith("_festive") -> "festive"; else -> "lines" }
+}
+
+/** A set in the Icons Store. All sets ship inside Purrse, so adding one needs no internet. */
+data class IconPack(val id: String, val name: String, val about: String, val builtIn: Boolean)
 
 /**
  * Purrse's icon set. To add a picture, put a square PNG in res/drawable-nodpi named ic_set_<name>.png and add a line here.
@@ -106,6 +112,14 @@ object IconSet {
     )
 
     // UOB TMRW was an app, not a bank; accounts that picked it get the UOB tile.
+    val packs = listOf(
+        IconPack("banks", "Bank letters", "Short names on each bank's colour", builtIn = true),
+        IconPack("lines", "Line icons", "Everyday categories", builtIn = true),
+        IconPack("festive", "Lunar New Year", "Red and gold versions of the line icons", builtIn = false),
+    )
+
+    fun inPack(id: String) = all.filter { it.pack == id }
+
     // Car and Savings were older tiled pictures: categories that picked them get the closest picture in the set.
     private val renamed = mapOf("uob_tmrw" to "uob", "car" to "taxi", "savings" to "other")
     fun find(icon: String?): SetIcon? = icon?.removePrefix("set:")?.let { n -> (renamed[n] ?: n).let { m -> all.firstOrNull { it.name == m } } }
