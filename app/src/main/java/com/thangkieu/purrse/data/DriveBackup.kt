@@ -5,7 +5,10 @@ import android.os.Build
 import androidx.work.WorkerParameters
 import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.ui.IconFiles
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import uk.purrspective.covers.CoverChange
 import uk.purrspective.covers.HomeCover
 import uk.purrspective.drive.AndroidDriveAccess
@@ -43,6 +46,38 @@ class DriveBackup private constructor(private val context: Context) {
         schedule = WorkSchedule(context, PurrseDriveWorker::class.java),
         weeklyWhileClosed = true,
     )
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val running = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** True while a backup is being saved to Drive, so Settings' icon can show a loading ring. */
+    val backingUp: kotlinx.coroutines.flow.StateFlow<Boolean> = running
+
+    /** Saves a backup now, marking it as running for as long as it takes. Null when it went through, or what went wrong. */
+    suspend fun backUp(token: String, automatic: Boolean): String? {
+        running.value = true
+        return try { drive.backUp(token, automatic) } finally { running.value = false }
+    }
+
+    /**
+     * Backs up after every change: once Purrse has been still for 30 seconds, so a burst of alerts makes one backup.
+     * Only while Drive is connected and automatic backup is on. It never shows Google's screen: if Google wants to ask
+     * again, it waits for the next change or the weekly backup.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    fun follow() {
+        scope.launch {
+            repo.store.drop(1).debounce(30_000).collect {
+                runCatching {
+                    val st = store.read()
+                    if (!st.connected || !st.weekly) return@runCatching
+                    if (repo.store.value.let { s -> s.accounts.isEmpty() && s.txs.isEmpty() }) return@runCatching
+                    val a = access.authorize()
+                    if (a is uk.purrspective.drive.DriveAuth.Token) backUp(a.token, automatic = true)
+                }
+            }
+        }
+    }
 
     /** What a backup holds once it is unpacked, ready to be put in place. */
     class Unpacked(val store: Store, val covers: List<HomeCover>, val showing: String?, val change: CoverChange?, val dir: File)

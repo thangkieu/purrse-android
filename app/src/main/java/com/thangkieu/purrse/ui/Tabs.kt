@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.ButtonDefaults
@@ -317,7 +318,7 @@ fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
         }
         if (list.isEmpty()) item(key = "none") { Muted("Nothing here yet. Transactions show up when a bank alert is read, or when you add one.") }
         items(list, key = { it.id }) { t ->
-            Box(Modifier.animateItem()) { SwipeToDelete({ deleting = t }) { TxRow(s, t) { setSheet(Sheet.TxDetail(t.id)) } } }
+            Box(Modifier.animateItem()) { SwipeToDelete({ deleting = t }) { TxRow(s, t, viewing = acc) { setSheet(Sheet.TxDetail(t.id)) } } }
         }
     }
     deleting?.let { t ->
@@ -386,7 +387,14 @@ fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
             // Name, then category and account, then the time on its own last line.
             Column(Modifier.weight(1f)) {
                 Text(txTitle(s, t), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Muted(listOfNotNull(cat?.name.takeIf { t.kind == TxKind.SPEND }, txAccounts(s, t)).joinToString(" · "), maxLines = 1)
+                if (t.kind == TxKind.TRANSFER) {
+                    // A drawn arrow: the text arrow sits low in the phone's font.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Muted(t.accountId?.let { accountName(s, it) } ?: "?", Modifier.weight(1f, fill = false), maxLines = 1)
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "to", Modifier.padding(horizontal = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Muted(t.toAccountId?.let { accountName(s, it) } ?: "?", Modifier.weight(1f, fill = false), maxLines = 1)
+                    }
+                } else Muted(listOfNotNull(cat?.name.takeIf { t.kind == TxKind.SPEND }, txAccounts(s, t)).joinToString(" · "), maxLines = 1)
                 Muted(whenText(t.time))
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -394,7 +402,7 @@ fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
                 // On the receiving account's own page, a move shows what arrived, in that account's currency.
                 val arriving = viewing != null && t.kind == TxKind.TRANSFER && t.toAccountId == viewing
                 val cur = s.accounts.firstOrNull { it.id == (if (arriving) t.toAccountId else t.accountId) }?.currency ?: com.thangkieu.purrse.core.Currencies.SGD
-                Text(Money.format(kotlin.math.abs(if (arriving) t.toAmount ?: t.amount else t.amount), cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
+                Text(Money.format(kotlin.math.abs(if (arriving) t.toAmount ?: t.amount else t.amount), cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t, viewing))
                 // A charge in another currency shows what the shop charged under it, "est." while worked out from the rate.
                 if (t.chargedAmount != null && t.chargedCurrency != null) Muted(Money.format(t.chargedAmount, t.chargedCurrency) + if (t.estimated) " · est." else "")
                 else if (t.checkAmount) Text("Check amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
@@ -406,13 +414,19 @@ fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
 
 /** Red for money going out, green for money coming in, plain for moves between your accounts. */
 @Composable
-fun amountColor(t: Tx): Color {
+fun amountColor(t: Tx, viewing: String? = null): Color {
     val m = LocalMoneyColors.current
     return when (t.kind) {
         TxKind.SPEND -> m.out
         TxKind.INCOME -> m.into
         TxKind.UNTRACKED, TxKind.OPENING -> if (t.amount < 0) m.out else m.into
-        TxKind.TRANSFER -> MaterialTheme.colorScheme.onSurface
+        // Seen from one account, a move is money out of it or into it. In the full list it's both, so it stays plain.
+        TxKind.TRANSFER -> when (viewing) {
+            null -> MaterialTheme.colorScheme.onSurface
+            t.toAccountId -> m.into
+            t.accountId -> m.out
+            else -> MaterialTheme.colorScheme.onSurface
+        }
     }
 }
 

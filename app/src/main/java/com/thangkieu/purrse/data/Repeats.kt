@@ -33,6 +33,7 @@ class PurrseApplication : Application() {
         Repeats.schedule(this)
         Rates.schedule(this)
         com.thangkieu.purrse.widgets.Widgets.follow(this)
+        com.thangkieu.purrse.data.DriveBackup.get(this).follow()
     }
 }
 

@@ -293,13 +293,22 @@ fun MainScreen(repo: Repo, s: Store, nav: Nav, sheet: Sheet?, setSheet: (Sheet?)
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 @Composable
-                fun item(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector) = NavigationBarItem(
-                    selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(t.label, maxLines = 1) },
+                fun item(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, ring: Boolean = false) = NavigationBarItem(
+                    selected = tab == t, onClick = { tab = t }, label = { Text(t.label, maxLines = 1) },
+                    icon = {
+                        // A thin loading ring around the icon while a Drive backup is being saved.
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(icon, if (ring) "Backing up to Google Drive" else null)
+                            if (ring) androidx.compose.material3.CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 2.dp)
+                        }
+                    },
                 )
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val backingUp by remember { com.thangkieu.purrse.data.DriveBackup.get(ctx).backingUp }.collectAsStateWithLifecycle()
                 item(Tab.ACCOUNTS, LineIcons.Wallet)
                 item(Tab.TRANSACTIONS, LineIcons.List)
                 item(Tab.FLOW, LineIcons.Flow)
-                item(Tab.SETTINGS, LineIcons.Gear)
+                item(Tab.SETTINGS, LineIcons.Gear, ring = backingUp)
             }
         },
         // Add floats over the list, icon only, so the bar keeps four roomy tabs.

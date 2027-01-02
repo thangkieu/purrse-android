@@ -105,7 +105,9 @@ import java.time.YearMonth
 import java.util.Date
 
 @Composable
-private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, line: Boolean = true, onClick: () -> Unit) {
+    // A thin line above every option but the first in its box, starting under the text like the design's lists.
+    if (line) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = if (icon != null) 40.dp else 0.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // A line icon in the accent colour, like the design.
         if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary); HGap(16.dp) }
@@ -146,15 +148,15 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(title = "Set up once") {
-            NavRow("Accounts and cards", "${s.accounts.size} · icon, job, limit, card digits", LineIcons.Wallet) { nav.push(Screen.Accounts) }
-            NavRow("Categories", "${s.categories.size} · icons, swipe to delete", LineIcons.Tag) { nav.push(Screen.Categories) }
+            NavRow("Accounts and cards", "${s.accounts.size} · icon, job, limit, card digits", LineIcons.Wallet, line = false) { nav.push(Screen.Accounts) }
+            NavRow("Categories", "${s.categories.size} · with icons", LineIcons.Tag) { nav.push(Screen.Categories) }
             NavRow("Recurring", "${s.repeats.size} · monthly or yearly", LineIcons.Repeat) { nav.push(Screen.Repeats) }
             NavRow("Monthly plan", "${s.plan.size} · salary and usual moves", LineIcons.Calendar) { nav.push(Screen.Plan) }
             NavRow("Goals and caps", "${s.goals.size}", LineIcons.Flag) { nav.push(Screen.Goals) }
             NavRow("Exchange rates", s.settings.ratesAt?.let { "From MAS · updated ${whenText(it).replaceFirstChar { c -> c.lowercase() }}" } ?: "From MAS · not fetched yet", LineIcons.Swap) { nav.push(Screen.Rates) }
         }
         SectionCard(title = "Reading alerts") {
-            NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts", LineIcons.Bell) { nav.push(Screen.Alerts) }
+            NavRow("Notification access", if (access) "On" else "Off · Purrse can't read alerts", LineIcons.Bell, line = false) { nav.push(Screen.Alerts) }
             NavRow("Bank apps", "${s.settings.alertApps.size} picked · only these are read", LineIcons.Phone) { nav.push(Screen.BankApps) }
             NavRow("Notification parsers", "${s.patterns.size} · edit, import or export", LineIcons.TextT) { nav.push(Screen.Patterns) }
         }
@@ -181,10 +183,11 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
                 else "Google Drive, a file, or CSV",
                 LineIcons.Book,
             ) { nav.push(Screen.Data) }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 40.dp, bottom = 8.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
         }
         SectionCard(title = "About") {
-            NavRow("Privacy policy", "What Purrse reads and keeps", LineIcons.Book) {
+            NavRow("Privacy policy", "What Purrse reads and keeps", LineIcons.Book, line = false) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL)))
             }
             val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
@@ -393,31 +396,12 @@ fun CategoriesScreen(repo: Repo, s: Store, nav: Nav) {
     }
 }
 
-/** A category that slides left to show Delete. The red shows only while it moves, and it springs back once the dialog opens. */
+/** A category row. Sliding it left shows Delete, the same as every other list; Delete then asks where its spending goes. */
 @Composable
 private fun CategoryRow(s: Store, c: Category, onEdit: () -> Unit, onDelete: () -> Unit) {
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) onDelete(); false })
     val count = s.txs.count { it.categoryId == c.id }
-    val shape = RoundedCornerShape(20.dp)
-    SwipeToDismissBox(
-        state = state,
-        enableDismissFromStartToEnd = false,
-        modifier = Modifier.clip(shape),
-        backgroundContent = {
-            val moving = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            Box(
-                Modifier.fillMaxSize().clip(shape).background(if (moving) MaterialTheme.colorScheme.errorContainer else Color.Transparent).padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                if (moving) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Delete", color = MaterialTheme.colorScheme.onErrorContainer)
-                    HGap(8.dp)
-                    Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                }
-            }
-        },
-    ) {
-        Surface(onClick = onEdit, shape = shape, color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+    SwipeToDelete(onDelete) {
+        Surface(onClick = onEdit, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ItemIcon(c.icon, c.name, parseColor(c.color))
                 HGap()
@@ -970,15 +954,15 @@ fun DriveSection(s: Store, forRestore: Boolean = false) {
             if (state.copies > 0) InfoRow("Kept in Drive", "${state.copies} for this phone")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Back up every week", style = MaterialTheme.typography.bodyLarge)
-                    Muted(if (state.misses > 0) "The last weekly backup didn't go through. Tap Back up now." else "Even when Purrse is closed")
+                    Text("Back up automatically", style = MaterialTheme.typography.bodyLarge)
+                    Muted(if (state.misses > 0) "The last weekly backup didn't go through. Tap Back up now." else "After every change, and once a week even when Purrse is closed")
                 }
                 Switch(state.weekly, { on -> scope.launch { db.drive.setWeekly(on) } })
             }
             Gap(4.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !busy, onClick = {
-                    withToken { t -> message = db.drive.backUp(t, automatic = false) ?: "Backed up to Drive."; busy = false }
+                    withToken { t -> message = db.backUp(t, automatic = false) ?: "Backed up to Drive."; busy = false }
                 }, shapes = ButtonDefaults.shapes()) { Text("Back up now") }
                 FilledTonalButton(enabled = !busy, onClick = {
                     withToken { t ->
