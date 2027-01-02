@@ -256,7 +256,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
             Text("1. Tap a word to say what it is", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Gap(8.dp)
             SectionCard {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     tokens.forEachIndexed { i, w ->
                         val r = roleAt(i)
                         val first = r != null && spans.getValue(r).first == i
@@ -266,9 +266,9 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
                                 color = roleColor(r), modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
                             )
                             Surface(
-                                onClick = { picking = i }, shape = RoundedCornerShape(10.dp), color = roleColor(r),
+                                onClick = { picking = i }, shape = RoundedCornerShape(8.dp), color = roleColor(r),
                                 contentColor = if (r == null) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.White,
-                            ) { Text(w, Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) }
+                            ) { Text(w, Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.bodyMedium) }
                         }
                     }
                 }
