@@ -27,6 +27,7 @@ echo "Screen ${W}x${H}"
 adb shell am force-stop com.thangkieu.purrse
 adb shell am start -W -n com.thangkieu.purrse/.MainActivity --ez purrse.demo true
 sleep 5
+tap 'text="Accounts"' noscroll   # Purrse opens on Transactions; the shots start on Accounts.
 shot 01-accounts
 tap 'spent than' noscroll && { shot 03-compare; back; }
 up; up; shot 02-folded
