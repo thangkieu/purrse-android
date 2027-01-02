@@ -126,7 +126,10 @@ jobs:
             cp purrse.apk "purrse-$tag.apk"
             if gh release view "$tag" > /dev/null 2>&1; then
               # A release made on GitHub first keeps its own title and notes; the files are added to it.
-              gh release upload "$tag" "purrse-$tag.apk" purrse.apk purrse.aab --clobber
+              for try in 1 2 3 4; do
+                gh release upload "$tag" "purrse-$tag.apk" purrse.apk purrse.aab --clobber && break
+                [ $try = 4 ] && exit 1; sleep $((try * 15))
+              done
             else
               gh release create "$tag" "purrse-$tag.apk" purrse.apk purrse.aab --title "Purrse $tag" --latest --verify-tag \
                 --notes "Purrse $tag. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play."
@@ -134,8 +137,13 @@ jobs:
           else
             named="purrse-build-$GITHUB_RUN_NUMBER.apk"
             cp purrse.apk "$named"
-            gh release delete latest --yes --cleanup-tag || true
-            gh release create latest "$named" purrse.apk purrse.aab --prerelease --latest=false --title "Purrse (build ${{ github.run_number }})" \
-              --notes "Newest build from main, not an official release. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play." \
-              --target "${{ github.sha }}"
+            # GitHub's release API sometimes answers 500 for a moment, so try a few times before failing.
+            for try in 1 2 3 4; do
+              gh release delete latest --yes --cleanup-tag || true
+              if gh release create latest "$named" purrse.apk purrse.aab --prerelease --latest=false --title "Purrse (build ${{ github.run_number }})" \
+                --notes "Newest build from main, not an official release. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play." \
+                --target "${{ github.sha }}"; then exit 0; fi
+              echo "Publishing failed, trying again in $((try * 15)) seconds"; sleep $((try * 15))
+            done
+            exit 1
           fi
