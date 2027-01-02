@@ -34,7 +34,8 @@ import kotlin.math.max
  * One icon of Purrse's icon set. Any account or category can use any of them.
  * A picture icon has [res]. A bank icon is its short name on a coloured tile, drawn by the app, with no logo.
  */
-data class SetIcon(val name: String, val label: String, val res: Int? = null, val short: String? = null, val bg: Long = 0xFF0F766E, val fg: Long = 0xFFFFFFFF)
+/** [flat] pictures have no tile of their own, so Purrse draws them on a soft tile in the item's colour. */
+data class SetIcon(val name: String, val label: String, val res: Int? = null, val short: String? = null, val bg: Long = 0xFF0F766E, val fg: Long = 0xFFFFFFFF, val flat: Boolean = false)
 
 /**
  * Purrse's icon set. To add a picture, put a square PNG in res/drawable-nodpi named ic_set_<name>.png and add a line here.
@@ -61,22 +62,29 @@ object IconSet {
         SetIcon("hlb", "HLB", short = "HLB", bg = 0xFF0E3A83),
         SetIcon("ibkr", "IBKR", short = "IBKR", bg = 0xFFC8102E),
         SetIcon("srs", "SRS", short = "SRS", bg = 0xFF0F766E),
-        SetIcon("food", "Food", R.drawable.ic_set_food),
-        SetIcon("groceries", "Groceries", R.drawable.ic_set_groceries),
-        SetIcon("transport", "Transport", R.drawable.ic_set_transport),
-        SetIcon("shopping", "Shopping", R.drawable.ic_set_shopping),
-        SetIcon("bills", "Bills", R.drawable.ic_set_bills),
-        SetIcon("fun", "Fun", R.drawable.ic_set_fun),
-        SetIcon("health", "Health", R.drawable.ic_set_health),
-        SetIcon("gifts", "Gifts", R.drawable.ic_set_gifts),
-        SetIcon("home", "Home", R.drawable.ic_set_home),
-        SetIcon("travel", "Travel", R.drawable.ic_set_travel),
-        SetIcon("learning", "Learning", R.drawable.ic_set_learning),
-        SetIcon("pets", "Pets", R.drawable.ic_set_pets),
+        SetIcon("food", "Food", R.drawable.ic_set_food, flat = true),
+        SetIcon("groceries", "Groceries", R.drawable.ic_set_groceries, flat = true),
+        SetIcon("coffee", "Coffee and drinks", R.drawable.ic_set_coffee, flat = true),
+        SetIcon("transport", "Transport", R.drawable.ic_set_transport, flat = true),
+        SetIcon("taxi", "Taxi and rides", R.drawable.ic_set_taxi, flat = true),
+        SetIcon("shopping", "Shopping", R.drawable.ic_set_shopping, flat = true),
+        SetIcon("bills", "Bills", R.drawable.ic_set_bills, flat = true),
+        SetIcon("phone", "Phone and internet", R.drawable.ic_set_phone, flat = true),
+        SetIcon("subscriptions", "Subscriptions", R.drawable.ic_set_subscriptions, flat = true),
+        SetIcon("home", "Home", R.drawable.ic_set_home, flat = true),
+        SetIcon("health", "Health", R.drawable.ic_set_health, flat = true),
+        SetIcon("fitness", "Fitness", R.drawable.ic_set_fitness, flat = true),
+        SetIcon("beauty", "Beauty and care", R.drawable.ic_set_beauty, flat = true),
+        SetIcon("fun", "Fun", R.drawable.ic_set_fun, flat = true),
+        SetIcon("travel", "Travel", R.drawable.ic_set_travel, flat = true),
+        SetIcon("learning", "Learning", R.drawable.ic_set_learning, flat = true),
+        SetIcon("kids", "Kids", R.drawable.ic_set_kids, flat = true),
+        SetIcon("pets", "Pets", R.drawable.ic_set_pets, flat = true),
+        SetIcon("gifts", "Gifts", R.drawable.ic_set_gifts, flat = true),
+        SetIcon("other", "Other", R.drawable.ic_set_other, flat = true),
+        // Older pictures with their own tile, kept for categories that already use them.
         SetIcon("car", "Car", R.drawable.ic_set_car),
         SetIcon("savings", "Savings", R.drawable.ic_set_savings),
-        SetIcon("fitness", "Fitness", R.drawable.ic_set_fitness),
-        SetIcon("other", "Other", R.drawable.ic_set_other),
     )
 
     // UOB TMRW was an app, not a bank; accounts that picked it get the UOB tile.
@@ -119,6 +127,9 @@ fun ItemIcon(icon: String?, name: String, color: Color, size: Dp = 40.dp) {
     val set = IconSet.find(icon)
     val photo = remember(icon) { IconFiles.file(context, icon)?.let { f -> runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
     when {
+        set?.res != null && set.flat -> Box(Modifier.size(size).clip(shape).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Image(painterResource(set.res), null, Modifier.size(size * 0.74f), contentScale = ContentScale.Fit)
+        }
         set?.res != null -> Box(Modifier.size(size).clip(shape)) {
             // Drawn whole, so the words on the icon aren't cut off at the edges.
             Image(painterResource(set.res), null, Modifier.size(size), contentScale = ContentScale.Fit)
