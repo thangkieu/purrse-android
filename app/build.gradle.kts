@@ -23,13 +23,24 @@ android {
         versionName = releaseTag?.removePrefix("v") ?: "build $versionCode"
     }
 
-    // Gradle signs with the debug key. GitHub Actions signs the published APK with the Purrse key afterwards.
+    // On GitHub the release APK and bundle are signed with the Purrse key, read from the environment.
+    // Elsewhere, with no key set, they fall back to the debug key.
+    val keyFile = System.getenv("PURRSE_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keyFile != null) create("purrse") {
+            storeFile = keyFile
+            storePassword = System.getenv("PURRSE_KEYSTORE_PASSWORD")
+            keyAlias = "purrse"
+            keyPassword = System.getenv("PURRSE_KEYSTORE_PASSWORD")
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("purrse") ?: signingConfigs.getByName("debug")
+            isDebuggable = false
         }
     }
 

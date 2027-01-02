@@ -22,31 +22,40 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Which Material 3
         run: ./gradlew -q :app:printMaterial3
-      - name: Test and build
-        run: ./gradlew --stacktrace testDebugUnitTest assembleRelease
-      - name: Sign
+      - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.PURRSE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.PURRSE_KEYSTORE_PASSWORD }}
         run: |
-          export PURRSE_KEYSTORE_FILE="$RUNNER_TEMP/purrse.keystore"
+          key="$RUNNER_TEMP/purrse.keystore"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            export PURRSE_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$PURRSE_KEYSTORE_FILE"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$key"
+            echo "::add-mask::$KEYSTORE_PASSWORD"
+            echo "PURRSE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           else
             # Without the secrets each build has a new key, and a phone won't update one build with the next.
             echo "::warning::The signing secrets are missing, so this build has a one-off key. Uninstall the old Purrse before installing it."
-            export PURRSE_KEYSTORE_PASSWORD=practice
-            keytool -genkeypair -keystore "$PURRSE_KEYSTORE_FILE" -storetype PKCS12 -storepass practice \
+            keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass practice \
               -alias purrse -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Practice"
+            echo "PURRSE_KEYSTORE_PASSWORD=practice" >> "$GITHUB_ENV"
           fi
+          echo "PURRSE_KEYSTORE_FILE=$key" >> "$GITHUB_ENV"
+      - name: Test and build
+        # The APK is for installing from GitHub; the bundle (.aab) is what Google Play takes. Both use the Purrse key.
+        run: ./gradlew --stacktrace testDebugUnitTest assembleRelease bundleRelease
+      - name: Collect
+        run: |
           mkdir signed
-          scripts/sign-apk.sh app/build/outputs/apk/release/app-release.apk signed/purrse.apk
-          rm "$PURRSE_KEYSTORE_FILE" signed/*.idsig || true
+          cp app/build/outputs/apk/release/app-release.apk signed/purrse.apk
+          cp app/build/outputs/bundle/release/app-release.aab signed/purrse.aab
+          "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs signed/purrse.apk | head -3
+          rm -f "$PURRSE_KEYSTORE_FILE"
       - uses: actions/upload-artifact@v4
         with:
           name: purrse-apk
-          path: signed/purrse.apk
+          path: |
+            signed/purrse.apk
+            signed/purrse.aab
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -74,6 +83,8 @@ jobs:
           api-level: 34
           target: default
           arch: x86_64
+          # A Pixel 6 screen (1080 x 2400), so the screenshots are big enough for the Google Play listing.
+          profile: pixel_6
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
@@ -135,6 +146,6 @@ jobs:
           named="purrse-build-$GITHUB_RUN_NUMBER.apk"
           cp purrse.apk "$named"
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "$named" purrse.apk --prerelease --title "Purrse (build ${{ github.run_number }})" \
-            --notes "Newest build from main. Download purrse.apk on your phone and open it to install or update." \
+          gh release create latest "$named" purrse.apk purrse.aab --prerelease --title "Purrse (build ${{ github.run_number }})" \
+            --notes "Newest build from main. Download purrse.apk on your phone and open it to install or update. purrse.aab is the same build for Google Play." \
             --target "${{ github.sha }}"

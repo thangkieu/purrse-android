@@ -175,6 +175,13 @@ fun SettingsList(repo: Repo, s: Store, nav: Nav, modifier: Modifier) {
             NavRow("Backup file, restore and export", "Save to a file, restore, or export as CSV", LineIcons.Book) { nav.push(Screen.Data) }
             Muted("No bank logins. Purrse only reads the notifications of the bank apps you pick.")
         }
+        SectionCard(title = "About") {
+            NavRow("Privacy policy", "What Purrse reads and keeps", LineIcons.Book) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL)))
+            }
+            val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
+            InfoRow("Version", version)
+        }
         Credit()
     }
 }
@@ -193,6 +200,9 @@ private fun AccentPicker(selected: String, onPick: (String) -> Unit) {
         }
     }
 }
+
+/** Purrse's privacy policy, the same page the Google Play listing links to. */
+const val PRIVACY_URL = "https://purrse.purrspective.uk/privacy"
 
 @Composable
 fun Credit() {
