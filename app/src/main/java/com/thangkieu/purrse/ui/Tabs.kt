@@ -14,6 +14,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -320,8 +324,18 @@ fun SpendingTab(repo: Repo, s: Store, ym: YearMonth, nav: Nav, setSheet: (Sheet?
         // Grouped under a heading for each day, so each row needs no time line of its own.
         list.groupBy { java.time.Instant.ofEpochMilli(it.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.forEach { (day, txs) ->
             item(key = "day-$day") { Text(dayText(day), Modifier.animateItem().padding(top = 4.dp, start = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(txs, key = { it.id }) { t ->
-                Box(Modifier.animateItem()) { SwipeToDelete({ deleting = t }) { TxRow(s, t, viewing = acc, showTime = false) { setSheet(Sheet.TxDetail(t.id)) } } }
+            // Each day's rows share one white box, with a thin line between them.
+            item(key = "box-$day") {
+                Surface(Modifier.animateItem().fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = cardColor()) {
+                    Column {
+                        txs.forEachIndexed { i, t ->
+                            key(t.id) {
+                                if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                                SwipeToDelete({ deleting = t }, RoundedCornerShape(0.dp)) { TxRow(s, t, viewing = acc, showTime = false, boxed = true) { setSheet(Sheet.TxDetail(t.id)) } }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -378,9 +392,10 @@ private fun Pie(slices: List<Triple<String?, Color, Long>>, selected: String?, p
 }
 
 @Composable
-fun TxRow(s: Store, t: Tx, viewing: String? = null, showTime: Boolean = true, onClick: () -> Unit) {
+fun TxRow(s: Store, t: Tx, viewing: String? = null, showTime: Boolean = true, boxed: Boolean = false, onClick: () -> Unit) {
     val cat = s.categories.firstOrNull { it.id == t.categoryId }
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+    // In a day's box the row is square, so the box's own rounded corners show.
+    Surface(onClick = onClick, shape = if (boxed) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(20.dp), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (t.kind == TxKind.SPEND && cat != null) ItemIcon(cat.icon, cat.name, parseColor(cat.color))
             else {
@@ -594,6 +609,46 @@ fun FlowsTab(repo: Repo, s: Store, ym: YearMonth, setSheet: (Sheet?) -> Unit, to
 private class FlowNode(val name: String, val amount: Long, val color: Color)
 
 /**
+ * The money flow chart on its own full screen page: pinch to zoom, drag to move around, double-tap to go back to the
+ * fitted view. It is drawn again at each size rather than stretched, so it stays sharp.
+ */
+@Composable
+private fun FullFlow(account: String, month: String, height: androidx.compose.ui.unit.Dp, onClose: () -> Unit, chart: @Composable (Modifier) -> Unit) {
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        var zoom by remember { mutableStateOf(1f) }
+        var pan by remember { mutableStateOf(Offset.Zero) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
+                    Column(Modifier.weight(1f)) {
+                        Text("Where money goes", style = MaterialTheme.typography.titleMedium)
+                        Muted("$account · $month")
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().clipToBounds()
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, p, z, _ ->
+                                zoom = (zoom * z).coerceIn(1f, 4f)
+                                pan = if (zoom == 1f) Offset.Zero else pan + p
+                            }
+                        }
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = 1f; pan = Offset.Zero }) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    chart(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(height)
+                            .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
+                    )
+                }
+                Muted("Pinch to zoom. Double-tap to fit.", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
+            }
+        }
+    }
+}
+
+/**
  * Where money goes, through one account: money in on the left (salary, moves from other accounts), the account in the
  * middle, and where it went on the right (moves out, spending, and what stayed). Pick the account with the chips.
  */
@@ -646,7 +701,8 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
         val midStyle = MaterialTheme.typography.titleSmall.copy(color = midColor)
         val rows = maxOf(left.size, right.size)
         val height = (200 + 44 * (rows - 3).coerceAtLeast(0)).coerceAtMost(420).dp
-        Canvas(Modifier.fillMaxWidth().height(height)) {
+        // The chart, drawn at any size: small in the card, and larger on its full screen page.
+        val chart: @Composable (Modifier) -> Unit = { mod -> Canvas(mod) {
             val nodeW = 10.dp.toPx()
             val gap = 16.dp.toPx()
             val leftRoom = 74.dp.toPx()
@@ -705,7 +761,11 @@ private fun FlowChart(repo: Repo, s: Store, ym: YearMonth) {
                 drawText(mn, topLeft = Offset(xM + nodeW * 0.8f - mn.size.width / 2, my))
                 drawText(mv, topLeft = Offset(xM + nodeW * 0.8f - mv.size.width / 2, my + mn.size.height))
             }
-        }
+        } }
+        var full by rememberSaveable { mutableStateOf(false) }
+        chart(Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "Open full screen") { full = true })
+        Muted("Tap the chart to open it full screen and zoom in.")
+        if (full) FullFlow(acc.name, monthName(ym), (height.value * 1.6f).coerceAtLeast(420f).dp, { full = false }, chart)
     }
     // Every account's money in and out this month, in S$ so the bars compare. Tapping a row shows its chart above.
     val rows = accounts.mapNotNull { a ->
