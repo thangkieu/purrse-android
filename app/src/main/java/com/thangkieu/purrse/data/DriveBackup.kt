@@ -5,10 +5,7 @@ import android.os.Build
 import androidx.work.WorkerParameters
 import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.ui.IconFiles
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import uk.purrspective.covers.CoverChange
 import uk.purrspective.covers.HomeCover
 import uk.purrspective.drive.AndroidDriveAccess
@@ -47,7 +44,6 @@ class DriveBackup private constructor(private val context: Context) {
         weeklyWhileClosed = true,
     )
 
-    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val running = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** True while a backup is being saved to Drive, so Settings' icon can show a loading ring. */
@@ -59,24 +55,13 @@ class DriveBackup private constructor(private val context: Context) {
         return try { drive.backUp(token, automatic) } finally { running.value = false }
     }
 
-    /**
-     * Backs up after every change: once Purrse has been still for 30 seconds, so a burst of alerts makes one backup.
-     * Only while Drive is connected and automatic backup is on. It never shows Google's screen: if Google wants to ask
-     * again, it waits for the next change or the weekly backup.
-     */
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
-    fun follow() {
-        scope.launch {
-            repo.store.drop(1).debounce(30_000).collect {
-                runCatching {
-                    val st = store.read()
-                    if (!st.connected || !st.weekly) return@runCatching
-                    if (repo.store.value.let { s -> s.accounts.isEmpty() && s.txs.isEmpty() }) return@runCatching
-                    val a = access.authorize()
-                    if (a is uk.purrspective.drive.DriveAuth.Token) backUp(a.token, automatic = true)
-                }
-            }
-        }
+    /** The weekly backup, when one is due, with the loading ring showing while it saves. It never shows Google's screen. */
+    suspend fun weeklyIfDue() {
+        val st = store.read()
+        val due = st.connected && st.weekly && System.currentTimeMillis() - st.savedAt >= 7L * 24 * 60 * 60 * 1000
+        if (!due) return
+        running.value = true
+        try { drive.weeklyIfDue() } finally { running.value = false }
     }
 
     /** What a backup holds once it is unpacked, ready to be put in place. */

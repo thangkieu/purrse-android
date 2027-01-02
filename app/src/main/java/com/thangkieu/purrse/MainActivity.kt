@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         // Today's MAS rates, if the last ones are from yesterday or older.
         lifecycleScope.launch { com.thangkieu.purrse.data.Rates.update(applicationContext) }
         // The weekly Google Drive backup, if one is due and Drive is connected. It never shows Google's screen.
-        lifecycleScope.launch { runCatching { com.thangkieu.purrse.data.DriveBackup.get(applicationContext).drive.weeklyIfDue() } }
+        lifecycleScope.launch { runCatching { com.thangkieu.purrse.data.DriveBackup.get(applicationContext).weeklyIfDue() } }
     }
 
     private fun target(i: Intent): String? =

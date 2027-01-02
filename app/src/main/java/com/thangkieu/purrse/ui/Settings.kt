@@ -954,8 +954,8 @@ fun DriveSection(s: Store, forRestore: Boolean = false) {
             if (state.copies > 0) InfoRow("Kept in Drive", "${state.copies} for this phone")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Back up automatically", style = MaterialTheme.typography.bodyLarge)
-                    Muted(if (state.misses > 0) "The last weekly backup didn't go through. Tap Back up now." else "After every change, and once a week even when Purrse is closed")
+                    Text("Back up every week", style = MaterialTheme.typography.bodyLarge)
+                    Muted(if (state.misses > 0) "The last weekly backup didn't go through. Tap Back up now." else "Even when Purrse is closed")
                 }
                 Switch(state.weekly, { on -> scope.launch { db.drive.setWeekly(on) } })
             }
