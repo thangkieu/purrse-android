@@ -633,14 +633,16 @@ private fun FullFlow(account: String, month: String, currency: String, left: Lis
                     val viewH = constraints.maxHeight.toFloat()
                     val canvasW = viewW * 2.2f
                     val fitZoom = viewW / canvasW
-                    var zoom by remember { mutableStateOf(1f) }
-                    var pan by remember { mutableStateOf(Offset.Zero) }
+                    // Opens fitted: the whole chart in view, centred top to bottom.
+                    var zoom by remember { mutableStateOf(fitZoom) }
+                    var pan by remember { mutableStateOf(Offset(0f, (viewH - viewH * fitZoom) / 2)) }
                     var tapAt by remember { mutableStateOf<Offset?>(null) }
                     // Keeps the chart on screen: no dragging past its edges.
                     fun clamp(p: Offset, z: Float): Offset {
-                        val minX = (viewW - canvasW * z).coerceAtMost(0f)
-                        val minY = (viewH - viewH * z).coerceAtMost(0f)
-                        return Offset(p.x.coerceIn(minX, 0f), p.y.coerceIn(minY, 0f))
+                        // Smaller than the view: keep it centred. Bigger: no dragging past its edges.
+                        fun axis(v: Float, content: Float, view: Float) =
+                            if (content <= view) (view - content) / 2 else v.coerceIn(view - content, 0f)
+                        return Offset(axis(p.x, canvasW * z, viewW), axis(p.y, viewH * z, viewH))
                     }
                     Box(
                         Modifier.fillMaxSize()
@@ -659,7 +661,7 @@ private fun FullFlow(account: String, month: String, currency: String, left: Lis
                                     val was = tapAt
                                     tapAt = if (was != null && (was - c).getDistance() < 24.dp.toPx()) null else c
                                 }, onDoubleTap = {
-                                    if (zoom > fitZoom + 0.01f) { zoom = fitZoom; pan = clamp(Offset(0f, (viewH - viewH * fitZoom) / 2), fitZoom) }
+                                    if (zoom > fitZoom + 0.01f) { zoom = fitZoom; pan = Offset(0f, (viewH - viewH * fitZoom) / 2) }
                                     else { zoom = 1f; pan = Offset.Zero }
                                 })
                             },
@@ -676,7 +678,7 @@ private fun FullFlow(account: String, month: String, currency: String, left: Lis
                         )
                     }
                 }
-                Muted("Tap a row for details. Drag to move, pinch out to see it all.", Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
+                Muted("Tap a row for details. Pinch or double-tap to zoom in, then drag to move.", Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
             }
         }
     }
