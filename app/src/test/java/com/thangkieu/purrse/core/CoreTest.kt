@@ -298,4 +298,38 @@ class CoreTest {
         assertEquals(1_000L, ledger.spent(s, p, "ibkr"))
         assertEquals(2_348L, ledger.byCategory(s, p).first().second)
     }
+
+    @Test fun foreignCurrencyIsNamed() {
+        assertEquals("JPY", Currencies.named("A transaction of JPY 3,500 was made"))
+        assertEquals("USD", Currencies.named("Spent US$12.50 at Amazon"))
+        assertEquals("USD", Currencies.named("12.50 USD at Amazon"))
+        assertNull(Currencies.named("Card ending 1234 used at 7:40"))
+    }
+
+    @Test fun foreignGuessKeepsItsCurrency() {
+        val g = AlertReader.guess("A transaction of JPY 3,500 was made with your card ending 4821 at ICHIRAN.")!!
+        assertEquals("JPY", g.currency)
+        assertEquals(350_000L, g.amount)
+    }
+
+    @Test fun taughtChargedAmountIsEstimatedInSgd() {
+        val text = "A transaction of JPY 3,500 was made with your card ending 4821 at ICHIRAN SHIBUYA."
+        val toks = AlertReader.tokens(AlertReader.normalize(text))
+        val chg = toks.indexOf("JPY")..toks.indexOf("3,500")
+        val card = toks.indexOf("4821")..toks.indexOf("4821")
+        val shop = toks.indexOf("ICHIRAN")..toks.lastIndex
+        val p = AlertReader.teach("p1", "", text, null, shop, card, Direction.SPENT, null, 0, charged = chg)!!
+        val s = base.copy(patterns = listOf(p), settings = base.settings.copy(rates = mapOf("JPY" to 0.008412)),
+            accounts = listOf(card0Fee(325), ocbc, ibkr))
+        val r = AlertReader.read("A transaction of JPY 280 was made with your card ending 4821 at TOKYO METRO.", "", s.patterns)!!
+        assertEquals(28_000L, r.chargedAmount)
+        assertEquals("JPY", r.chargedCurrency)
+        val tx = ledger.ingest(s, r, 0, "test", "", { "t1" }).store.txs.single()
+        // 280 yen x 0.008412 = S$2.355, plus 3.25% = S$2.43.
+        assertEquals(243L, tx.amount)
+        assertEquals(28_000L, tx.chargedAmount)
+        assertTrue(tx.estimated)
+    }
+
+    private fun card0Fee(bps: Int) = card.copy(foreignFeeBps = bps)
 }

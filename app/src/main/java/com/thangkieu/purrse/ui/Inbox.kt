@@ -42,6 +42,7 @@ import com.thangkieu.purrse.alerts.AlertListener
 import com.thangkieu.purrse.core.AlertReader
 import com.thangkieu.purrse.core.Direction
 import com.thangkieu.purrse.core.Money
+import com.thangkieu.purrse.core.format
 import com.thangkieu.purrse.core.PendingAlert
 import com.thangkieu.purrse.core.Reading
 import com.thangkieu.purrse.core.Store
@@ -83,7 +84,7 @@ private fun InboxCard(repo: Repo, s: Store, a: PendingAlert, nav: Nav) {
         if (g != null) {
             val acc = repo.ledger.accountFor(s, g.last4, null)
             Text(
-                "Purrse's guess: ${Money.format(g.amount)} ${directionText(g.direction)}" +
+                "Purrse's guess: ${if (g.currency != null) Money.format(g.amount, g.currency) else Money.format(g.amount)} ${directionText(g.direction)}" +
                     (if (g.merchant.isNotEmpty()) " at ${g.merchant}" else "") +
                     (g.last4?.let { " · ··$it" } ?: "") + (acc?.let { " (${accountName(s, it)})" } ?: ""),
                 style = MaterialTheme.typography.bodyLarge,
@@ -95,7 +96,8 @@ private fun InboxCard(repo: Repo, s: Store, a: PendingAlert, nav: Nav) {
             Button(onClick = { nav.push(Screen.Teach(a.id)) }, shapes = ButtonDefaults.shapes()) { Text("Teach a parser") }
             if (g != null && repo.ledger.accountFor(s, g.last4, null) != null) FilledTonalButton(onClick = {
                 repo.launchUpdate { st ->
-                    val r = Reading(g.amount, g.direction, g.merchant, g.last4, null)
+                    val r = if (g.currency != null) Reading(0, g.direction, g.merchant, g.last4, null, chargedAmount = g.amount, chargedCurrency = g.currency)
+                    else Reading(g.amount, g.direction, g.merchant, g.last4, null)
                     repo.ledger.ingest(st.copy(inbox = st.inbox.filter { it.id != a.id }), r, a.time, "From a ${a.appLabel} alert, as guessed", AlertReader.normalize(a.text), Repo::newId).store
                 }
             }, shapes = ButtonDefaults.shapes()) { Text("Add as guessed") }
@@ -123,7 +125,8 @@ fun PasteDialog(onClose: () -> Unit) {
     )
 }
 
-private enum class Role(val label: String) { AMOUNT("Amount"), SHOP("Shop or name"), CARD("Card digits") }
+/** The parts of an alert to tag. Charged is the amount of a charge in another currency, with its currency. */
+private enum class Role(val label: String) { AMOUNT("Amount"), CHARGED("Charged"), SHOP("Shop or name"), CARD("Card digits") }
 
 /**
  * Teach a wording: tap the words that are the amount, then the shop, then the card digits. Purrse turns the rest
@@ -143,6 +146,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
             editing?.amountSpan?.takeIf { it.size == 2 }?.let { put(Role.AMOUNT, it[0]..it[1]) }
             editing?.shopSpan?.takeIf { it.size == 2 }?.let { put(Role.SHOP, it[0]..it[1]) }
             editing?.cardSpan?.takeIf { it.size == 2 }?.let { put(Role.CARD, it[0]..it[1]) }
+            editing?.chargedSpan?.takeIf { it.size == 2 }?.let { put(Role.CHARGED, it[0]..it[1]) }
         })
     }
     var direction by remember { mutableStateOf(editing?.direction ?: a?.guess?.direction ?: Direction.SPENT) }
@@ -163,12 +167,12 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
         if (clash) { error = "That word is already part of another gap."; return }
         error = null
         spans = spans + (role to next)
-        if (role == Role.AMOUNT && cur == null) role = Role.SHOP
+        if ((role == Role.AMOUNT || role == Role.CHARGED) && cur == null) role = Role.SHOP
     }
 
-    val pattern = spans[Role.AMOUNT]?.let { amt ->
-        AlertReader.teach(editing?.id ?: Repo.newId(), app, text, amt, spans[Role.SHOP], spans[Role.CARD], direction, account, editing?.created ?: System.currentTimeMillis(), category.takeIf { direction == Direction.SPENT })
-    }
+    val pattern = if (spans[Role.AMOUNT] == null && spans[Role.CHARGED] == null) null else
+        AlertReader.teach(editing?.id ?: Repo.newId(), app, text, spans[Role.AMOUNT], spans[Role.SHOP], spans[Role.CARD], direction, account,
+            editing?.created ?: System.currentTimeMillis(), category.takeIf { direction == Direction.SPENT }, spans[Role.CHARGED])
     val reading = pattern?.let { AlertReader.read(text, app, listOf(it)) }
     val accId = reading?.let { repo.ledger.accountFor(s, it.last4, account) }
     val unknownCard = reading?.last4?.takeIf { l4 -> s.accounts.none { l4 in it.last4 } }
@@ -188,6 +192,7 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
                         val r = spans.entries.firstOrNull { i in it.value }?.key
                         val color = when (r) {
                             Role.AMOUNT -> MaterialTheme.colorScheme.primary
+                            Role.CHARGED -> androidx.compose.ui.graphics.Color(0xFF7A4FB5)
                             Role.SHOP -> MaterialTheme.colorScheme.tertiary
                             Role.CARD -> MaterialTheme.colorScheme.secondary
                             null -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -224,12 +229,20 @@ fun TeachScreen(repo: Repo, s: Store, nav: Nav, alertId: String?, patternId: Str
             Gap()
             SectionCard {
                 when {
-                    spans[Role.AMOUNT] == null -> Muted("Start with the amount.")
+                    spans[Role.AMOUNT] == null && spans[Role.CHARGED] == null ->
+                        Muted("Start with the amount. For a charge in another currency, tag what the shop charged as Charged, with its currency.")
                     reading == null -> Text("Those words don't make a pattern that reads this alert back. Try picking just the number, or fewer words.", color = MaterialTheme.colorScheme.error)
                     else -> {
                         Text("Reads as", style = MaterialTheme.typography.labelLarge)
+                        val foreign = repo.ledger.foreignOf(s, reading, linkTo ?: accId)
+                        val amountText = when {
+                            reading.chargedAmount != null && reading.chargedCurrency != null && foreign?.charged != null ->
+                                "${Money.format(reading.chargedAmount, reading.chargedCurrency)} charged, about ${Money.format(foreign.amount, repo.ledger.currencyOf(s, linkTo ?: accId))}"
+                            reading.chargedAmount != null && reading.chargedCurrency != null -> Money.format(reading.chargedAmount, reading.chargedCurrency)
+                            else -> Money.format(reading.amount)
+                        }
                         Text(
-                            "${Money.format(reading.amount)} ${directionText(reading.direction)}" + (if (reading.merchant.isNotEmpty()) " at ${reading.merchant}" else "") +
+                            "$amountText ${directionText(reading.direction)}" + (if (reading.merchant.isNotEmpty()) " at ${reading.merchant}" else "") +
                                 (reading.last4?.let { " · ··$it" } ?: ""),
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                         )

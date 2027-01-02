@@ -269,6 +269,7 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
     var alerts by remember { mutableStateOf(old?.sendsAlerts ?: true) }
     var opening by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf(old?.currency ?: com.thangkieu.purrse.core.Currencies.SGD) }
+    var fee by remember { mutableStateOf(old?.foreignFeeBps?.let { "%.2f".format(it / 100.0).trimEnd('0').trimEnd('.') } ?: "") }
     val sym = com.thangkieu.purrse.core.Currencies.of(currency).symbol
     var confirmDelete by remember { mutableStateOf(false) }
     val digits = last4.split(',', ' ').map { it.trim() }.filter { it.length == 4 && it.all(Char::isDigit) }
@@ -283,6 +284,7 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
         PickField(
             "Its job", Defaults.jobs.map { Pick(it, it) } + Pick(CUSTOM, "In my own words"), if (customJob) CUSTOM else job.ifEmpty { null },
             { v -> if (v == CUSTOM) { customJob = true } else { customJob = false; job = v } },
+            menu = true,
         )
         AnimatedVisibility(customJob) { Field(job, { job = it }, "Its job, in your words") }
         PickField("Currency", com.thangkieu.purrse.core.Currencies.all.map { Pick(it.code, "${it.code} · ${it.name}", sub = it.symbol) }, currency, { currency = it })
@@ -297,6 +299,8 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
             Muted("Paying the card bill counts as a move between your accounts, not as spending.")
         }
         AmountField(limit, { limit = it }, label = "Monthly spending limit (optional, $sym)")
+        Field(fee, { v -> fee = v.filter { it.isDigit() || it == '.' } }, "Fee on charges in other currencies (%, optional)", keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+        Muted("Added when Purrse works out a foreign charge from the exchange rate. Your bank's card terms list this fee. Leave it empty if you don't know it.")
         MultiPickField("Meant for (optional)", categoryPicks(s), meant, { meant = it })
         Muted("A payment in another category from this account shows under Needs you.")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -312,6 +316,7 @@ fun AccountEditScreen(repo: Repo, s: Store, nav: Nav, id: String?, onSaved: (() 
                 val acc = Account(
                     id = old?.id ?: Repo.newId(), name = name.trim(), type = type, job = job.trim(), color = color, icon = icon, last4 = digits,
                     billFromId = if (type == AccountType.CARD) billFrom else null, monthlyLimit = Money.parse(limit)?.takeIf { it > 0 },
+                    foreignFeeBps = fee.toDoubleOrNull()?.takeIf { it > 0 && it < 100 }?.let { kotlin.math.round(it * 100).toInt() },
                     meantFor = meant.toList(), sendsAlerts = alerts, order = old?.order ?: (s.accounts.maxOfOrNull { it.order } ?: -1) + 1,
                     currency = currency,
                 )

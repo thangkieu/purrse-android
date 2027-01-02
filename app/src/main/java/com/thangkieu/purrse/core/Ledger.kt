@@ -298,8 +298,11 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
      * Adds a reading. Spending and moves are merged with what is already there: the same amount from the same
      * account within the merge window, a repeat entry, the other side of a transfer, or a planned move.
      */
-    fun ingest(s: Store, r: Reading, time: Long, source: String, alertText: String, newId: () -> String): IngestResult {
-        val acc = accountFor(s, r.last4, r.accountId)
+    fun ingest(s: Store, read: Reading, time: Long, source: String, alertText: String, newId: () -> String): IngestResult {
+        val acc = accountFor(s, read.last4, read.accountId)
+        // A charge in another currency: work out what left the account at the latest rate, plus the card's fee.
+        val foreign = foreignOf(s, read, acc)
+        val r = if (foreign != null) read.copy(amount = foreign.amount) else read
         val window = s.settings.mergeMinutes * MINUTE
         when (r.direction) {
             Direction.SPENT -> {
@@ -312,7 +315,8 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
                     val merged = rep.copy(amount = r.amount, checkAmount = false, alertMerged = true, source = rep.source + ". Merged with the bank alert", alertText = alertText)
                     return IngestResult(s.replace(merged), rep.id, "Merged with your recurring payment")
                 }
-                val tx = Tx(newId(), TxKind.SPEND, r.amount, time, acc, merchant = r.merchant, categoryId = r.categoryId ?: categoryFor(s, r.merchant), source = source, alertText = alertText)
+                val tx = Tx(newId(), TxKind.SPEND, r.amount, time, acc, merchant = r.merchant, categoryId = r.categoryId ?: categoryFor(s, r.merchant), source = source, alertText = alertText,
+                    chargedAmount = foreign?.charged, chargedCurrency = foreign?.currency, estimated = foreign?.estimated ?: false)
                 return IngestResult(s.copy(txs = s.txs + tx), tx.id, "Added")
             }
             Direction.MOVED_OUT -> {
@@ -336,13 +340,30 @@ class Ledger(private val zone: ZoneId = ZoneId.systemDefault()) {
                 }
                 val m = s.plan.firstOrNull { it.toId == acc && it.amount == r.amount && !planDone(s, it, time) }
                 val tx = when {
-                    m == null -> Tx(newId(), TxKind.INCOME, r.amount, time, acc, merchant = r.merchant, source = source, alertText = alertText)
+                    m == null -> Tx(newId(), TxKind.INCOME, r.amount, time, acc, merchant = r.merchant, source = source, alertText = alertText,
+                        chargedAmount = foreign?.charged, chargedCurrency = foreign?.currency, estimated = foreign?.estimated ?: false)
                     m.fromId == null -> Tx(newId(), TxKind.INCOME, r.amount, time, acc, merchant = r.merchant.ifEmpty { m.label }, source = "$source. Matched to your planned move", planId = m.id, alertText = alertText)
                     else -> Tx(newId(), TxKind.TRANSFER, r.amount, time, m.fromId, acc, merchant = m.label, source = "$source. Matched to your planned move", planId = m.id, alertText = alertText)
                 }
                 return IngestResult(s.copy(txs = s.txs + tx), tx.id, if (m != null) "Matched a planned move" else "Added as money in")
             }
         }
+    }
+
+    /** What a foreign charge comes to in the account's own currency. */
+    data class Foreign(val amount: Long, val charged: Long?, val currency: String?, val estimated: Boolean)
+
+    /** The account-currency amount of a reading in another currency, or null when it is in the account's own. */
+    fun foreignOf(s: Store, r: Reading, accountId: String?): Foreign? {
+        val charged = r.chargedAmount ?: return null
+        val code = r.chargedCurrency ?: return null
+        val own = currencyOf(s, accountId)
+        // Charged in the account's own currency: that is the amount, nothing to work out.
+        if (code == own) return Foreign(charged, null, null, false)
+        val fee = s.accounts.firstOrNull { it.id == accountId }?.foreignFeeBps
+        // With no rate yet the amount stays 0 and estimated, for the user to fill in.
+        val amount = Currencies.estimate(s.settings.rates, charged, code, own, fee) ?: 0
+        return Foreign(amount, charged, code, true)
     }
 
     private fun planDone(s: Store, m: PlannedMove, time: Long): Boolean =

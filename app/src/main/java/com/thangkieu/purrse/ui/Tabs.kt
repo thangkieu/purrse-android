@@ -395,7 +395,9 @@ fun TxRow(s: Store, t: Tx, viewing: String? = null, onClick: () -> Unit) {
                 val arriving = viewing != null && t.kind == TxKind.TRANSFER && t.toAccountId == viewing
                 val cur = s.accounts.firstOrNull { it.id == (if (arriving) t.toAccountId else t.accountId) }?.currency ?: com.thangkieu.purrse.core.Currencies.SGD
                 Text(Money.format(kotlin.math.abs(if (arriving) t.toAmount ?: t.amount else t.amount), cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = amountColor(t))
-                if (t.checkAmount) Text("Check amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                // A charge in another currency shows what the shop charged under it, "est." while worked out from the rate.
+                if (t.chargedAmount != null && t.chargedCurrency != null) Muted(Money.format(t.chargedAmount, t.chargedCurrency) + if (t.estimated) " · est." else "")
+                else if (t.checkAmount) Text("Check amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 else if (t.repeatId != null) Muted("Recurring")
             }
         }

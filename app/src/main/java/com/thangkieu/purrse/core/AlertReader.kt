@@ -10,6 +10,9 @@ data class Reading(
     val patternId: String?,
     val accountId: String? = null,
     val categoryId: String? = null,
+    /** A charge in another currency: the charged amount and its currency. [amount] is then 0 until it's worked out. */
+    val chargedAmount: Long? = null,
+    val chargedCurrency: String? = null,
 )
 
 /**
@@ -26,18 +29,34 @@ object AlertReader {
             if (p.app.isNotEmpty() && p.app != app) continue
             val r = runCatching { Regex(p.regex, RegexOption.IGNORE_CASE) }.getOrNull() ?: continue
             val m = r.find(clean) ?: continue
-            val amount = m.groups["amt"]?.value?.let(::amountIn) ?: continue
+            val amt = runCatching { m.groups["amt"]?.value }.getOrNull()
+            val chg = runCatching { m.groups["chg"]?.value }.getOrNull()
+            val amount = amt?.let(::amountIn)
+            val charged = chg?.let(::amountIn)
+            if (amount == null && charged == null) continue
+            // The currency of a charged amount is named in its own words, or just before or after them.
+            val chargedCurrency = chg?.let { c -> Currencies.named(c) ?: Currencies.named(aroundOf(clean, m.groups["chg"]!!.range)) }
             val merchant = runCatching { m.groups["shop"]?.value }.getOrNull()?.let(::tidyMerchant) ?: ""
             val last4 = runCatching { m.groups["card"]?.value }.getOrNull()?.let { Regex("""\d{4}""").findAll(it).lastOrNull()?.value }
-            return Reading(amount, p.direction, merchant, last4, p.id, p.accountId, p.categoryId)
+            return Reading(amount ?: 0, p.direction, merchant, last4, p.id, p.accountId, p.categoryId,
+                charged.takeIf { chargedCurrency != null }, chargedCurrency.takeIf { charged != null })
         }
         return null
     }
 
+    /** A few characters on each side of [range], to find a currency code next to an amount. */
+    private fun aroundOf(text: String, range: IntRange): String =
+        text.substring(maxOf(0, range.first - 5), minOf(text.length, range.last + 6))
+
     /** A best guess at an alert nobody taught. Returns null when there is no amount at all. */
     fun guess(text: String): Guess? {
         val t = normalize(text)
-        val amount = Regex("""(?:SGD|S\$|\$)\s?(\d[\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)?.let(::amountIn)
+        // An amount in another currency, like "JPY 3,500" or "USD 12.50". Whole amounts count, since yen has no cents.
+        val foreign = Currencies.named(t)?.takeIf { it != Currencies.SGD }
+        val foreignAmount = foreign?.let { code ->
+            Regex("""(?i)(?:${Regex.escape(code)}|${Regex.escape(Currencies.of(code).symbol)})\s?(\d[\d,]*(?:\.\d{1,2})?)""").find(t)?.groupValues?.get(1)?.let(::amountIn)
+        }
+        val amount = foreignAmount ?: Regex("""(?:SGD|S\$|\$)\s?(\d[\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)?.let(::amountIn)
             ?: Regex("""(?<![\d/:.])(\d[\d,]*\.\d{2})(?![\d/])""").find(t)?.groupValues?.get(1)?.let(::amountIn)
             ?: return null
         val lower = t.lowercase()
@@ -53,7 +72,7 @@ object AlertReader {
             .map { tidyMerchant(it.groupValues[1]) }
             .firstOrNull { it.isNotEmpty() && !Regex("""(?i)^(your )?(account|card|a/c)\b""").containsMatchIn(it) && !Regex("""^\d""").containsMatchIn(it) }
             ?: ""
-        return Guess(amount, direction, merchant, last4)
+        return Guess(amount, direction, merchant, last4, foreign.takeIf { foreignAmount != null })
     }
 
     /**
@@ -64,17 +83,19 @@ object AlertReader {
         id: String,
         app: String,
         text: String,
-        amount: IntRange,
+        amount: IntRange?,
         shop: IntRange?,
         card: IntRange?,
         direction: Direction,
         accountId: String?,
         now: Long,
         categoryId: String? = null,
+        charged: IntRange? = null,
     ): Pattern? {
         val toks = tokens(normalize(text))
-        if (toks.isEmpty() || amount.first < 0 || amount.last >= toks.size) return null
-        val spans = listOfNotNull(amount to "amt", shop?.let { it to "shop" }, card?.let { it to "card" })
+        if (toks.isEmpty() || (amount == null && charged == null)) return null
+        if (listOfNotNull(amount, charged).any { it.first < 0 || it.last >= toks.size }) return null
+        val spans = listOfNotNull(amount?.let { it to "amt" }, charged?.let { it to "chg" }, shop?.let { it to "shop" }, card?.let { it to "card" })
             .sortedBy { it.first.first }
         // Spans may not overlap.
         for (i in 1 until spans.size) if (spans[i].first.first <= spans[i - 1].first.last) return null
@@ -102,10 +123,14 @@ object AlertReader {
         val regex = parts.joinToString("""\s+""")
         val p = Pattern(
             id, app, regex, direction, text.take(400), accountId, now, categoryId,
-            listOf(amount.first, amount.last), shop?.let { listOf(it.first, it.last) }, card?.let { listOf(it.first, it.last) },
+            amount?.let { listOf(it.first, it.last) }, shop?.let { listOf(it.first, it.last) }, card?.let { listOf(it.first, it.last) },
+            charged?.let { listOf(it.first, it.last) },
         )
         // The pattern must read its own example back.
-        return if (read(text, app, listOf(p))?.amount == amountIn(toks.slice(amount).joinToString(" "))) p else null
+        val back = read(text, app, listOf(p)) ?: return null
+        val amountOk = amount == null || back.amount == amountIn(toks.slice(amount).joinToString(" "))
+        val chargedOk = charged == null || (back.chargedAmount == amountIn(toks.slice(charged).joinToString(" ")) && back.chargedCurrency != null)
+        return if (amountOk && chargedOk) p else null
     }
 
     private val months = setOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",

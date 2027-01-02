@@ -27,6 +27,8 @@ data class Account(
     val meantFor: List<String> = emptyList(),
     /** False for accounts like IBKR or SRS that send no alerts: their moves are ticked by hand. */
     val sendsAlerts: Boolean = true,
+    /** The bank's fee on charges in another currency, in hundredths of a percent (325 = 3.25%), or null for none. */
+    val foreignFeeBps: Int? = null,
     val order: Int = 0,
     /** "set:<name>" for an icon from Purrse's icon set, "photo:<file>" for a picture the user picked, or null. */
     val icon: String? = null,
@@ -87,6 +89,11 @@ data class Tx(
     val notPlanned: Boolean = false,
     /** For a TRANSFER between two currencies: what arrived, in the receiving account's currency. */
     val toAmount: Long? = null,
+    /** A charge in another currency: what the shop charged, in hundredths of [chargedCurrency]. [amount] is what left the account. */
+    val chargedAmount: Long? = null,
+    val chargedCurrency: String? = null,
+    /** [amount] was worked out from the exchange rate (and the card's fee), not typed or read from the bank. */
+    val estimated: Boolean = false,
 )
 
 @Serializable
@@ -155,6 +162,8 @@ data class Pattern(
     val amountSpan: List<Int>? = null,
     val shopSpan: List<Int>? = null,
     val cardSpan: List<Int>? = null,
+    /** Which words were taught as the charged amount of a foreign charge, with its currency. */
+    val chargedSpan: List<Int>? = null,
 )
 
 /** An alert Purrse could not read, or only guessed, waiting in the inbox. */
@@ -174,6 +183,8 @@ data class Guess(
     val direction: Direction,
     val merchant: String = "",
     val last4: String? = null,
+    /** Set when the amount is in another currency, like "JPY 3,500": then [amount] is in that currency. */
+    val currency: String? = null,
 )
 
 @Serializable

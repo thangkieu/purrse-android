@@ -318,11 +318,13 @@ fun <T> PickField(
     empty: String = "Choose",
     onAdd: (() -> Unit)? = null,
     addLabel: String = "New",
+    /** True to always open as a menu under the field, for a fixed list that needs no search. */
+    menu: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     val cur = picks.firstOrNull { it.value == selected }
     // A short list (six or fewer, nothing to add) opens as a menu under the field; longer ones open full screen.
-    val small = picks.size <= 6 && onAdd == null
+    val small = menu || (picks.size <= 6 && onAdd == null)
     Box(modifier) {
         ButtonField(
             label, cur?.label ?: empty, { open = true }, Modifier,
