@@ -30,35 +30,37 @@ import com.thangkieu.purrse.R
 import java.io.File
 import kotlin.math.max
 
-/** One picture of Purrse's icon set. Any account or category can use any of them. */
-data class SetIcon(val name: String, val label: String, val res: Int)
+/**
+ * One icon of Purrse's icon set. Any account or category can use any of them.
+ * A picture icon has [res]. A bank icon is its short name on a coloured tile, drawn by the app, with no logo.
+ */
+data class SetIcon(val name: String, val label: String, val res: Int? = null, val short: String? = null, val bg: Long = 0xFF0F766E, val fg: Long = 0xFFFFFFFF)
 
 /**
- * Purrse's icon set. To add one, put a square PNG in res/drawable-nodpi named ic_set_<name>.png and add a line here.
- * The bank pictures are the user's own artwork.
+ * Purrse's icon set. To add a picture, put a square PNG in res/drawable-nodpi named ic_set_<name>.png and add a line here.
+ * Banks are short names on tiles in a colour people link with the bank, so no bank's logo is used.
  */
 object IconSet {
     val all = listOf(
-        SetIcon("dbs", "DBS", R.drawable.ic_set_dbs),
-        SetIcon("posb", "POSB", R.drawable.ic_set_posb),
-        SetIcon("uob", "UOB", R.drawable.ic_set_uob),
-        SetIcon("uob_tmrw", "UOB TMRW", R.drawable.ic_set_uob_tmrw),
-        SetIcon("ocbc", "OCBC", R.drawable.ic_set_ocbc),
-        SetIcon("sc", "Standard Chartered", R.drawable.ic_set_sc),
-        SetIcon("hsbc", "HSBC", R.drawable.ic_set_hsbc),
-        SetIcon("citi", "Citi", R.drawable.ic_set_citi),
-        SetIcon("maybank", "Maybank", R.drawable.ic_set_maybank),
-        SetIcon("trust", "Trust", R.drawable.ic_set_trust),
-        SetIcon("maribank", "MariBank", R.drawable.ic_set_maribank),
-        SetIcon("gxs", "GXS", R.drawable.ic_set_gxs),
-        SetIcon("cimb", "CIMB", R.drawable.ic_set_cimb),
-        SetIcon("rhb", "RHB", R.drawable.ic_set_rhb),
-        SetIcon("boc", "Bank of China", R.drawable.ic_set_boc),
-        SetIcon("icbc", "ICBC", R.drawable.ic_set_icbc),
-        SetIcon("sbi", "SBI", R.drawable.ic_set_sbi),
-        SetIcon("hlb", "HLB", R.drawable.ic_set_hlb),
-        SetIcon("ibkr", "IBKR", R.drawable.ic_set_ibkr),
-        SetIcon("srs", "SRS", R.drawable.ic_set_srs),
+        SetIcon("dbs", "DBS", short = "DBS", bg = 0xFFD7261E),
+        SetIcon("posb", "POSB", short = "POSB", bg = 0xFF1F4FA3),
+        SetIcon("uob", "UOB", short = "UOB", bg = 0xFF1B3A8C),
+        SetIcon("ocbc", "OCBC", short = "OCBC", bg = 0xFFC8232B),
+        SetIcon("sc", "Standard Chartered", short = "SCB", bg = 0xFF0F7B5F),
+        SetIcon("hsbc", "HSBC", short = "HSBC", bg = 0xFFA3001B),
+        SetIcon("citi", "Citi", short = "Citi", bg = 0xFF0A62B0),
+        SetIcon("maybank", "Maybank", short = "Maybank", bg = 0xFFF2C200, fg = 0xFF1C1B19),
+        SetIcon("trust", "Trust", short = "Trust", bg = 0xFF4B3FA8),
+        SetIcon("maribank", "MariBank", short = "Mari", bg = 0xFFEE6A1F),
+        SetIcon("gxs", "GXS", short = "GXS", bg = 0xFF6C3FB8),
+        SetIcon("cimb", "CIMB", short = "CIMB", bg = 0xFF9E1B32),
+        SetIcon("rhb", "RHB", short = "RHB", bg = 0xFF0067B1),
+        SetIcon("boc", "Bank of China", short = "BOC", bg = 0xFFA71E22),
+        SetIcon("icbc", "ICBC", short = "ICBC", bg = 0xFFC4161C),
+        SetIcon("sbi", "SBI", short = "SBI", bg = 0xFF1A8BCB),
+        SetIcon("hlb", "HLB", short = "HLB", bg = 0xFF0E3A83),
+        SetIcon("ibkr", "IBKR", short = "IBKR", bg = 0xFFC8102E),
+        SetIcon("srs", "SRS", short = "SRS", bg = 0xFF0F766E),
         SetIcon("food", "Food", R.drawable.ic_set_food),
         SetIcon("groceries", "Groceries", R.drawable.ic_set_groceries),
         SetIcon("transport", "Transport", R.drawable.ic_set_transport),
@@ -77,7 +79,9 @@ object IconSet {
         SetIcon("other", "Other", R.drawable.ic_set_other),
     )
 
-    fun find(icon: String?): SetIcon? = icon?.removePrefix("set:")?.let { n -> all.firstOrNull { it.name == n } }
+    // UOB TMRW was an app, not a bank; accounts that picked it get the UOB tile.
+    private val renamed = mapOf("uob_tmrw" to "uob")
+    fun find(icon: String?): SetIcon? = icon?.removePrefix("set:")?.let { n -> (renamed[n] ?: n).let { m -> all.firstOrNull { it.name == m } } }
 }
 
 /** Pictures the user picked for icons, kept in files/icons. */
@@ -115,9 +119,18 @@ fun ItemIcon(icon: String?, name: String, color: Color, size: Dp = 40.dp) {
     val set = IconSet.find(icon)
     val photo = remember(icon) { IconFiles.file(context, icon)?.let { f -> runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
     when {
-        set != null -> Box(Modifier.size(size).clip(shape)) {
+        set?.res != null -> Box(Modifier.size(size).clip(shape)) {
             // Drawn whole, so the words on the icon aren't cut off at the edges.
             Image(painterResource(set.res), null, Modifier.size(size), contentScale = ContentScale.Fit)
+        }
+        set?.short != null -> Box(Modifier.size(size).clip(shape).background(Color(set.bg)), contentAlignment = Alignment.Center) {
+            // Longer names get a smaller size so they fit on one line.
+            val scale = when (set.short.length) { 1, 2, 3 -> 0.34f; 4 -> 0.3f; 5 -> 0.25f; 6 -> 0.22f; else -> 0.19f }
+            Text(
+                set.short, color = Color(set.fg), maxLines = 1, softWrap = false,
+                fontSize = (size.value * scale).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
         photo != null -> Image(photo, null, Modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
         else -> Box(Modifier.size(size).clip(shape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
