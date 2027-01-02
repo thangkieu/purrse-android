@@ -10,7 +10,7 @@ Checked against Google's pages on 2 January 2027. Google changes these rules, so
 - **Release build:** minified, resources shrunk, not debuggable.
 - **Permissions:** INTERNET (exchange rates only), POST_NOTIFICATIONS, and the notification listener service. No SMS, call log, contacts, location or QUERY_ALL_PACKAGES. Bank apps are listed with a launcher `<queries>` intent, which needs no permission.
 - **In-app:** Settings > About shows Privacy policy, the version and the credit line.
-- **Privacy policy:** written in `site/privacy/index.html`. It is not online yet. The app and listing expect it at https://purrse.purrspective.uk/privacy.
+- **Website:** a homepage, privacy policy and terms are in `website/`, a Cloudflare Worker static site set up like Purrdo's. It isn't online yet. The app and listing expect the privacy policy at https://purrse.purrspective.uk/privacy.
 - **Store pictures:** `icon-512.png` (512 x 512, 32-bit PNG) and `feature-graphic.png` (1024 x 500, no alpha). The test phone now has a Pixel 6 screen (1080 x 2400), so the screenshots on the screenshots branch are big enough for the listing.
 
 ## Store listing text

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Purrse privacy policy</title>
+    <meta name="description" content="How Purrse, a money tracker for Android, handles your data." />
+    <meta name="theme-color" content="#0F766E" />
+    <link rel="canonical" href="https://purrse.purrspective.uk/privacy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Purrse, your money in one place" />
+    <meta property="og:description" content="See every account, money move and month of spending, read from your bank alerts. Your data stays on your phone." />
+    <meta property="og:url" content="https://purrse.purrspective.uk/" />
+    <meta property="og:image" content="https://purrse.purrspective.uk/assets/icon-512.png" />
+    <link rel="icon" href="favicon.ico" sizes="48x48" />
+    <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=1" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon.png" alt="" width="34" height="34" />Purrse</a>
+        <nav class="nav-links" aria-label="Sections">
+          <a href="./#features" class="hide-sm">Features</a>
+          <a href="./#alerts" class="hide-sm">How it works</a>
+          <a href="./#privacy">Privacy</a>
+          <a href="./#faq">FAQ</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap legal">
+        <h1>Privacy policy</h1>
+        <p class="meta">Purrse for Android. Last updated 2 January 2027.</p>
+        <p>Purrse is an app made by Thang Kieu (Jay) in Singapore. It reads the alerts your bank apps already send, so you can see your accounts, money moves and spending in one place. This policy explains what Purrse reads, where it keeps it and what leaves your phone. In short: everything stays on your phone, Purrse has no account, no ads and no analytics, and the only thing it fetches from the internet is the daily exchange rates.</p>
+
+        <h2>Notifications Purrse reads</h2>
+        <p>With your permission, Purrse uses Android's notification access to read notifications from the bank and card apps you tick in Settings &gt; Bank apps. It ignores every other app. From those alerts it picks out the amount, the shop and the last digits of the card or account, and saves them as a transaction on your phone. The alert text is not sent anywhere. You can turn notification access off at any time in Android's settings.</p>
+
+        <h2>What Purrse stores on your phone</h2>
+        <ul>
+          <li>Your accounts and cards, with their names, icons, currencies, limits and the last digits you add.</li>
+          <li>Your transactions, categories, recurring payments, monthly plan and goals.</li>
+          <li>The notification parsers you teach it, and the alerts waiting for you to check.</li>
+          <li>Your settings, and the cover photos you pick, which Purrse keeps as its own copies.</li>
+        </ul>
+        <p>This data stays in Purrse's private storage on your phone. It is not uploaded to us or to anyone else. Android's own app backup doesn't include it. Uninstalling Purrse or clearing its storage deletes it.</p>
+
+        <h2>Permissions Purrse asks for</h2>
+        <ul>
+          <li><strong>Notification access:</strong> to read alerts from the bank apps you pick, as described above.</li>
+          <li><strong>Notifications:</strong> to tell you when Purrse reads a new alert or writes a transaction. These are made on the phone.</li>
+          <li><strong>Internet:</strong> only for the daily exchange rates.</li>
+        </ul>
+        <p>Purrse doesn't ask for your location, contacts, SMS, camera or microphone. To list the apps in Settings &gt; Bank apps, it looks only at apps that show an icon on your home screen.</p>
+
+        <h2>Exchange rates</h2>
+        <p>If you turn on daily rates, Purrse fetches the Monetary Authority of Singapore's daily exchange rates once a day from the Frankfurter service (api.frankfurter.dev). The request asks only for the rates and sends nothing about you or your money. As with any website, that service can see your phone's IP address when the request is made. You can turn off daily rates in Settings &gt; Exchange rates and type rates yourself.</p>
+
+        <h2>Backup files and exports</h2>
+        <p>You can save a backup file or export your transactions as a CSV file. These files go only where you choose to save them, such as your phone's storage or a cloud folder you pick, and are then covered by that place's own terms. Purrse doesn't upload them itself.</p>
+
+        <h2>What Purrse doesn't do</h2>
+        <ul>
+          <li>It never asks for your bank logins or passwords.</li>
+          <li>It can't move money or make payments.</li>
+          <li>It has no ads, no analytics and no crash reporting service.</li>
+          <li>It doesn't sell or share your data, because it never receives it.</li>
+        </ul>
+
+        <h2>Children</h2>
+        <p>Purrse is not made for children under 13.</p>
+
+        <h2>Changes to this policy</h2>
+        <p>If this policy changes, the new version will be posted on this page with a new date at the top.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about this policy: <a href="mailto:purrspectivestudiosg@gmail.com">purrspectivestudiosg@gmail.com</a></p>
+      </main>
+    <footer>
+      <div class="wrap">
+        <span>© 2027 Purrse · Made with ❤️ by <a href="https://me.purrspective.uk/">thangkieu</a> in Singapore</span>
+        <nav aria-label="Legal"><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a></nav>
+      </div>
+    </footer>
+  </body>
+</html>

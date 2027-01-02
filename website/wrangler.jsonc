@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "purrse-site",
+  "compatibility_date": "2027-01-02",
+  "assets": { "directory": "./public", "not_found_handling": "404-page" },
+  // Deploying adds this address to the Worker, with its DNS record and certificate.
+  "routes": [{ "pattern": "purrse.purrspective.uk", "custom_domain": true }],
+  // Pull requests get a preview only when this block is here. It may be empty.
+  "previews": {}
+}

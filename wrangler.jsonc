@@ -1,0 +1,9 @@
+{
+  // Cloudflare builds website previews from this folder, so it needs the settings here too.
+  // Keep it the same as website/wrangler.jsonc, apart from the name and the assets folder.
+  "name": "purrse-android",
+  "compatibility_date": "2027-01-02",
+  "assets": { "directory": "./website/public", "not_found_handling": "404-page" },
+  "routes": [{ "pattern": "purrse.purrspective.uk", "custom_domain": true }],
+  "previews": {}
+}
