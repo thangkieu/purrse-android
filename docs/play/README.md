@@ -58,8 +58,8 @@ These are my reading of Google's forms. Check each one as you fill it in.
 ## Things Play may look at closely
 
 - **Notification access:** Purrse reads other apps' notifications. That isn't on Play's list of permissions with a declaration form, but Play's User Data policy expects a clear in-app explanation before the user turns it on. The setup screen and Settings > Notification access already say what Purrse reads and why. Reviewers may still ask, so the full description says it plainly too.
-- **Bank logos:** the icon set includes bank logos (DBS, UOB, OCBC, HSBC and others). Google can treat other companies' logos as an intellectual property or impersonation problem, above all in store screenshots. It's safer to take the listing screenshots with letter icons, or leave out the logo icons from the Play build.
-- **Bank names in screenshots:** the sample data uses real bank names like UOB One and Trust. That describes what the app does, but the same caution applies.
+- **Bank icons:** since v1.0.0 the bank icons are short names on coloured tiles, with no logos, so they don't use other companies' marks.
+- **Bank names in screenshots:** the sample data uses real bank names like UOB One and Trust, which describe what the app works with.
 
 ## Google Drive backup (Google Cloud, once)
 
