@@ -64,13 +64,17 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { runCatching { com.thangkieu.purrse.data.DriveBackup.get(applicationContext).drive.weeklyIfDue() } }
     }
 
-    private fun target(i: Intent): String? = i.getStringExtra(EXTRA_TX) ?: i.getStringExtra(OPEN_INBOX)?.let { INBOX }
+    private fun target(i: Intent): String? =
+        i.getStringExtra(EXTRA_TX) ?: i.getStringExtra(OPEN_INBOX)?.let { INBOX } ?: i.getStringExtra(OPEN_ADD)?.let { ADD }
 
     companion object {
         const val EXTRA_TX = "tx"
         const val OPEN_INBOX = "inbox"
         /** Stands for "open Alerts to check" in place of a transaction id. */
         const val INBOX = "\u0000inbox"
+        /** From a widget's Add button: open the Add sheet. */
+        const val OPEN_ADD = "add"
+        const val ADD = "\u0000add"
         const val DEMO = "purrse.demo"
     }
 }

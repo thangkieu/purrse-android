@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_cover">Cover photo with your total</string>
+    <string name="widget_spent">Spent this month</string>
+    <string name="widget_alerts">Alerts to check, and Add</string>
+    <string name="widget_accounts">Your accounts and balances</string>
+    <string name="widget_limits">Monthly limits of your accounts</string>
+</resources>
