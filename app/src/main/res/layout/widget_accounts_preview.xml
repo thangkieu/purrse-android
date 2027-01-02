@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_card" android:orientation="vertical" android:padding="14dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/w_label" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:textColor="#1C1B19" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="Accounts" />
+        <TextView android:id="@+id/w_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#5E5A52" android:textSize="12sp" android:maxLines="1" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:textColor="#5E5A52" android:textSize="13sp" android:visibility="gone" />
+    <LinearLayout android:id="@+id/w_row0" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+        <ImageView android:id="@+id/w_icon0" android:layout_width="32dp" android:layout_height="32dp" android:contentDescription="@null" android:src="@drawable/widget_preview_tile" />
+        <TextView android:id="@+id/w_name0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:textColor="#1C1B19" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:text="UOB One Account" />
+        <TextView android:id="@+id/w_value0" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#1C1B19" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:text="S$4,210.35" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_row1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+        <ImageView android:id="@+id/w_icon1" android:layout_width="32dp" android:layout_height="32dp" android:contentDescription="@null" android:src="@drawable/widget_preview_tile" />
+        <TextView android:id="@+id/w_name1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:textColor="#1C1B19" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:text="DBS Multiplier" />
+        <TextView android:id="@+id/w_value1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#1C1B19" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:text="S$1,386.55" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_row2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+        <ImageView android:id="@+id/w_icon2" android:layout_width="32dp" android:layout_height="32dp" android:contentDescription="@null" android:src="@drawable/widget_preview_tile" />
+        <TextView android:id="@+id/w_name2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:textColor="#1C1B19" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:text="Trust" />
+        <TextView android:id="@+id/w_value2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#1C1B19" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:text="S$318.00" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_row3" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+        <ImageView android:id="@+id/w_icon3" android:layout_width="32dp" android:layout_height="32dp" android:contentDescription="@null" android:src="@drawable/widget_preview_tile" />
+        <TextView android:id="@+id/w_name3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:textColor="#1C1B19" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:text="OCBC 360" />
+        <TextView android:id="@+id/w_value3" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#1C1B19" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:text="S$9,840.00" />
+    </LinearLayout>
+</LinearLayout>

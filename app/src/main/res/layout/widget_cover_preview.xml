@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/w_picture" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:src="@drawable/widget_preview_cover" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+        android:orientation="horizontal" android:gravity="bottom" android:padding="16dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/w_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#E6FFFFFF" android:textSize="12sp" android:maxLines="1" android:text="Across all accounts · January" />
+            <TextView android:id="@+id/w_total" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold" android:maxLines="1" android:text="S$17,620.75" />
+            <TextView android:id="@+id/w_inout" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:text="In S$6,000 · Out S$1,370" />
+        </LinearLayout>
+        <ImageView android:id="@+id/w_add" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp"
+            android:background="@drawable/widget_plus_bg" android:src="@drawable/ic_widget_plus" android:contentDescription="Add a transaction" />
+    </LinearLayout>
+</FrameLayout>

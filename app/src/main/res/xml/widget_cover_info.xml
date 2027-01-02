@@ -3,6 +3,6 @@
     android:minWidth="250dp" android:minHeight="110dp"
     android:targetCellWidth="4" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:initialLayout="@layout/widget_cover" android:previewLayout="@layout/widget_cover"
+    android:initialLayout="@layout/widget_cover" android:previewLayout="@layout/widget_cover_preview"
     android:description="@string/widget_cover"
     android:updatePeriodMillis="0" />

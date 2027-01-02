@@ -3,6 +3,6 @@
     android:minWidth="110dp" android:minHeight="110dp"
     android:targetCellWidth="2" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:initialLayout="@layout/widget_spent" android:previewLayout="@layout/widget_spent"
+    android:initialLayout="@layout/widget_spent" android:previewLayout="@layout/widget_spent_preview"
     android:description="@string/widget_spent"
     android:updatePeriodMillis="0" />

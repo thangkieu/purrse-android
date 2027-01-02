@@ -3,6 +3,6 @@
     android:minWidth="110dp" android:minHeight="110dp"
     android:targetCellWidth="2" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:initialLayout="@layout/widget_alerts" android:previewLayout="@layout/widget_alerts"
+    android:initialLayout="@layout/widget_alerts" android:previewLayout="@layout/widget_alerts_preview"
     android:description="@string/widget_alerts"
     android:updatePeriodMillis="0" />
