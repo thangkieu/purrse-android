@@ -10,6 +10,23 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uk.purrspective.covers.CoverState
+import uk.purrspective.covers.HomeCoverPicture
+import uk.purrspective.covers.rememberLoadedCover
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,20 +65,33 @@ import com.thangkieu.purrse.core.Store
 import com.thangkieu.purrse.data.Repo
 
 /**
- * First-time setup: alert access, accounts and cards, then the monthly plan. Everything here can be changed later
- * in Settings, so every step after the first can be skipped.
+ * First open: the welcome page over the cover, then setup: notification access and bank apps, accounts and cards,
+ * the monthly plan, and a last step with Purrse's own notifications and Drive backup. Steps 2 and 3 can be skipped,
+ * and everything can be changed later in Settings.
  */
 @Composable
-fun SetupFlow(repo: Repo, s: Store) {
+fun SetupFlow(repo: Repo, s: Store, welcomed: Boolean, onWelcomed: () -> Unit) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(0) }
     var addingAccount by remember { mutableStateOf(false) }
     var pickingApps by remember { mutableStateOf(false) }
+    var restoring by rememberSaveable { mutableStateOf(false) }
     var access by remember { mutableStateOf(AlertListener.hasAccess(context)) }
     LifecycleResumeEffect(Unit) { access = AlertListener.hasAccess(context); onPauseOrDispose {} }
     val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val steps = 4
-    val noNav = Nav(push = {}, back = { addingAccount = false; pickingApps = false })
+    val noNav = Nav(push = {}, back = { addingAccount = false; pickingApps = false; restoring = false })
+
+    if (restoring) {
+        BackHandler { restoring = false }
+        // Restoring a backup marks setup as done, so Purrse goes straight to the accounts.
+        InnerScreen("Restore from Google Drive", noNav) { DriveSection(s, forRestore = true) }
+        return
+    }
+    if (!welcomed) {
+        WelcomePage(onStart = onWelcomed, onRestore = { restoring = true })
+        return
+    }
 
     if (pickingApps) {
         BackHandler { pickingApps = false }
@@ -77,7 +107,7 @@ fun SetupFlow(repo: Repo, s: Store) {
     BackHandler(enabled = step > 0) { step-- }
 
     Scaffold(bottomBar = {
-        androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surface) {
+        androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (step > 0) TextButton(onClick = { step-- }) { Text("Back") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
@@ -93,16 +123,22 @@ fun SetupFlow(repo: Repo, s: Store) {
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LinearWavyProgressIndicator(progress = { (step + 1f) / steps }, modifier = Modifier.fillMaxWidth())
+            StepBar(step, steps)
             Muted("Step ${step + 1} of $steps")
             when (step) {
                 0 -> {
-                    Text("Welcome to Purrse", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Purrse reads the alerts your banks already send, so you can see all your accounts, moves and spending in one place. No bank logins, and your data stays on this phone.")
-                    SectionCard(title = "Let Purrse read notifications") {
-                        Text(if (access) "Notification access is on." else "Purrse needs notification access to read bank alerts. It only reads the bank apps you pick.")
-                        Gap(8.dp)
-                        if (!access) {
+                    StepTitle("Let Purrse read your bank alerts")
+                    Text("Android calls this notification access. Purrse uses it to turn each bank alert into a transaction, so you don't type them in.")
+                    SectionCard {
+                        PromiseRow(LineIcons.Check, "What Purrse reads", "Notifications from the bank apps you pick, and nothing from any other app.")
+                        PromiseRow(LineIcons.Book, "What it keeps", "The amount, the shop and the card digits from each alert, on this phone only.")
+                        PromiseRow(LineIcons.Lock, "What it never does", "Send your notifications anywhere, read your messages, or log in to a bank.")
+                    }
+                    SectionCard(title = "Notification access") {
+                        if (access) Text("Notification access is on.", color = MaterialTheme.colorScheme.primary)
+                        else {
+                            Muted("Android opens its own setting. Turn Purrse on there, then come back.")
+                            Gap(8.dp)
                             Button(onClick = { context.startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, shapes = ButtonDefaults.shapes()) { Text("Turn it on") }
                             Gap(8.dp)
                             Muted("Installed from a file? Android may say the setting is restricted. Open App info, tap ⋮ at the top right, choose Allow restricted settings, then try again.")
@@ -110,18 +146,13 @@ fun SetupFlow(repo: Repo, s: Store) {
                         }
                     }
                     SectionCard(title = "Pick your bank apps") {
-                        Text(if (s.settings.alertApps.isEmpty()) "Purrse reads notifications only from the apps you pick, and never from any other app." else "${s.settings.alertApps.size} picked. Purrse reads only these.")
+                        Muted(if (s.settings.alertApps.isEmpty()) "Purrse reads only these." else "${s.settings.alertApps.size} picked. Purrse reads only these.")
                         Gap(8.dp)
                         FilledTonalButton(onClick = { pickingApps = true }, shapes = ButtonDefaults.shapes()) { Text(if (s.settings.alertApps.isEmpty()) "Pick bank apps" else "Change") }
                     }
-                    if (Build.VERSION.SDK_INT >= 33) SectionCard(title = "Recurring reminders") {
-                        Text("Purrse lets you know when it adds a monthly or yearly recurring payment.")
-                        Gap(8.dp)
-                        FilledTonalButton(onClick = { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, shapes = ButtonDefaults.shapes()) { Text("Allow notifications") }
-                    }
                 }
                 1 -> {
-                    Text("Your accounts and cards", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    StepTitle("Your accounts and cards")
                     Text("Add each bank account, credit card, cash and investment account. Give each a job, its card digits and an optional monthly limit.")
                     s.accounts.sortedBy { it.order }.forEach { a ->
                         SectionCard {
@@ -140,7 +171,7 @@ fun SetupFlow(repo: Repo, s: Store) {
                     Muted("Don't know a card's digits? Purrse asks when an alert comes from a card it doesn't know.")
                 }
                 2 -> {
-                    Text("Salary and usual moves", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    StepTitle("Salary and usual moves")
                     Text("Add your salary and the moves you make every month, like UOB to Trust. Purrse ticks them off when an alert matches, and you tick the rest on Flows.")
                     Muted("You can also do this later in Settings > Monthly plan, together with recurring payments like insurance and phone bills.")
                     SectionCard {
@@ -152,12 +183,116 @@ fun SetupFlow(repo: Repo, s: Store) {
                     PlanQuickAdd(repo, s)
                 }
                 3 -> {
-                    Text("You're set", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Purrse reads only the bank apps you picked. If it can't read a notification yet, the alert waits in Alerts to check, where you tap the amount and the shop once to teach it.")
-                    Muted("To keep a copy, go to Settings > Backup file, restore and export and save the file somewhere safe.")
+                    StepTitle("You're set")
+                    Text("When an alert comes in from a picked bank app, Purrse adds it. If it can't read one yet, it waits in Alerts to check, where you tap the amount and the shop once to teach it.")
+                    SectionCard {
+                        InfoRow("Notification access", if (access) "On" else "Off")
+                        InfoRow("Bank apps", if (s.settings.alertApps.isEmpty()) "None picked" else "${s.settings.alertApps.size} picked")
+                        InfoRow("Accounts", "${s.accounts.size}")
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) SectionCard(title = "Let Purrse tell you") {
+                        Muted("A notification when it reads an alert or adds a recurring payment.")
+                        Gap(8.dp)
+                        FilledTonalButton(onClick = { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, shapes = ButtonDefaults.shapes()) { Text("Allow notifications") }
+                    }
+                    Muted("Optional: back up to your own Google Drive. You can also do it later in Settings.")
+                    DriveSection(s)
                     Credit()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StepTitle(text: String) =
+    Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+
+/** Four short bars, filled up to the current step. */
+@Composable
+private fun StepBar(step: Int, steps: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(steps) { k ->
+            androidx.compose.foundation.layout.Box(
+                Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (k <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PromiseRow(icon: ImageVector, title: String, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
+        HGap()
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Muted(text)
+        }
+    }
+}
+
+/** Shown once, the first time Purrse opens: the cover photo if there is one, otherwise the drawn background. */
+@Composable
+private fun WelcomePage(onStart: () -> Unit, onRestore: () -> Unit) {
+    val context = LocalContext.current
+    val covers = remember { com.thangkieu.purrse.data.Covers.get(context) }
+    val state by covers.store.state.collectAsStateWithLifecycle(CoverState())
+    val cfg = LocalConfiguration.current
+    val loaded = rememberLoadedCover(state.showing, covers.files, cfg.screenWidthDp.toFloat() / cfg.screenHeightDp)
+    val accent = MaterialTheme.colorScheme.primary
+    val white = Color.White
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0xFF00201C))) {
+        val shown = loaded?.takeIf { state.showing != null }
+        if (shown != null) HomeCoverPicture(shown, play = true, animate = false, slide = { false }, modifier = Modifier.fillMaxSize())
+        else androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF9FDAFD), accent))))
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x40000000), 0.35f to Color(0x8C00201C), 0.7f to Color(0xEB00201C), 1f to Color(0xEB00201C))),
+        )
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom),
+        ) {
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            androidx.compose.foundation.Image(
+                painterResource(com.thangkieu.purrse.R.drawable.app_icon), "Purrse",
+                Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)),
+            )
+            Column {
+                Text("Welcome to Purrse", color = white, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
+                Gap(8.dp)
+                Text("All your accounts, money moves and spending in one place, from the alerts your banks already send.", color = white.copy(alpha = 0.9f))
+            }
+            WelcomePoint(LineIcons.Bell, "Reads your bank alerts", "Only from the bank apps you pick.")
+            WelcomePoint(LineIcons.Lock, "No bank logins", "Purrse never asks for a bank password.")
+            WelcomePoint(LineIcons.Phone, "Stays on this phone", "Back up to your own Google Drive if you want.")
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Button(
+                    onClick = onStart, modifier = Modifier.fillMaxWidth().height(52.dp), shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(containerColor = white, contentColor = Color(0xFF0B4F4A)),
+                ) { Text("Get started", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = onRestore) { Text("Restore from Google Drive", color = white, fontWeight = FontWeight.SemiBold) }
+                Credit(onDark = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomePoint(icon: ImageVector, title: String, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        HGap()
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(text, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

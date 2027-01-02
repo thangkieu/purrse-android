@@ -174,7 +174,9 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
 
     // Light status bar icons over the cover; dark ones on the paper background of inner screens.
     val dark = LocalIsDark.current
-    val onCover = s.settings.setupDone && stack.last() == Screen.Main
+    // The welcome page is shown once, over the cover, before the setup steps.
+    var welcomed by rememberSaveable { mutableStateOf(false) }
+    val onCover = (s.settings.setupDone && stack.last() == Screen.Main) || (!s.settings.setupDone && !welcomed)
     val view = LocalView.current
     SideEffect {
         val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
@@ -187,7 +189,7 @@ fun PurrseApp(openTx: String?, onOpened: () -> Unit) {
     LaunchedEffect(Unit) { repo.launchUpdate { st -> if (st.inbox.any { it.newApp }) st.copy(inbox = st.inbox.filter { !it.newApp }) else st } }
 
     if (!s.settings.setupDone) {
-        SetupFlow(repo, s)
+        SetupFlow(repo, s, welcomed, onWelcomed = { welcomed = true })
         return
     }
 

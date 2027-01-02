@@ -118,7 +118,7 @@ private fun NavRow(title: String, sub: String? = null, icon: androidx.compose.ui
 }
 
 @Composable
-private fun InnerScreen(title: String, nav: Nav, fab: (@Composable () -> Unit)? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun InnerScreen(title: String, nav: Nav, fab: (@Composable () -> Unit)? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Scaffold(topBar = { BackBar(title, nav, actions) }, floatingActionButton = { fab?.invoke() }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             content()
@@ -213,15 +213,15 @@ private fun AccentPicker(selected: String, onPick: (String) -> Unit) {
 const val PRIVACY_URL = "https://purrse.purrspective.uk/privacy"
 
 @Composable
-fun Credit() {
+fun Credit(onDark: Boolean = false) {
     val text = buildAnnotatedString {
         append("Made with ❤️ by ")
-        withLink(LinkAnnotation.Url("https://me.purrspective.uk", TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)))) {
+        withLink(LinkAnnotation.Url("https://me.purrspective.uk", TextLinkStyles(SpanStyle(color = if (onDark) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)))) {
             append("thangkieu")
         }
         append(" in Singapore")
     }
-    Text(text, Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = if (onDark) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 // ---------------- Accounts ----------------
@@ -910,7 +910,7 @@ fun DataScreen(repo: Repo, s: Store, nav: Nav) {
  * backup, and disconnect. Purrse only backs up; there is no sync between phones.
  */
 @Composable
-private fun DriveSection(s: Store) {
+fun DriveSection(s: Store, forRestore: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = remember { com.thangkieu.purrse.data.DriveBackup.get(context) }
@@ -948,10 +948,17 @@ private fun DriveSection(s: Store) {
 
     SectionCard(title = "Google Drive") {
         if (!state.connected) {
-            Muted("Backs up Purrse to a Purrse backups folder in your own Google Drive. Purrse can only see that folder. It keeps five backups for this phone, and you can restore one on a new phone.")
+            Muted(if (forRestore) "Connect the Google account that has your Purrse backups, then pick the one to restore. Purrse can only see its own backups folder."
+                else "Backs up Purrse to a Purrse backups folder in your own Google Drive. Purrse can only see that folder. It keeps five backups for this phone, and you can restore one on a new phone.")
             Gap(8.dp)
             Button(enabled = !busy, onClick = {
-                withToken(pick = true) { t -> message = db.drive.connect(t) ?: "Connected. Your first backup is in Drive."; busy = false }
+                withToken(pick = true) { t ->
+                    val problem = db.drive.connect(t)
+                    if (problem != null) message = problem
+                    else if (forRestore) db.drive.list(t).onSuccess { backups = it }.onFailure { message = it.message }
+                    else message = "Connected. Your first backup is in Drive."
+                    busy = false
+                }
             }, shapes = ButtonDefaults.shapes()) { Text(if (busy) "Connecting…" else "Connect Google Drive") }
         } else {
             InfoRow("Account", state.email ?: "Connected")

@@ -643,6 +643,8 @@ object LineIcons {
     val Plus = lineIcon("Plus", "M12 5v14M5 12h14")
     val Tag = lineIcon("Tag", "M4 12V5h7l9 9-7 7z", "M7.2 8.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z")
     val Repeat = lineIcon("Repeat", "M5 9a6 6 0 0 1 11 -2l2 2M19 15a6 6 0 0 1 -11 2l-2 -2", "M18 5v4h-4M6 19v-4h4")
+    val Lock = lineIcon("Lock", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z", "M8 11V8a4 4 0 0 1 8 0v3")
+    val Check = lineIcon("Check", "M5 12.5l4.5 4.5L19 7.5")
     val Flag = lineIcon("Flag", "M6 21V4M6 4h11l-2 4l2 4H6")
     val Calendar = lineIcon("Calendar", "M6.5 5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5z", "M4 10h16M9 3v4M15 3v4")
     val Swap = lineIcon("Swap", "M4 8h14l-3.5 -3.5M20 16H6l3.5 3.5")
